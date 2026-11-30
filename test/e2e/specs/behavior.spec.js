@@ -1,4 +1,4 @@
-import { test, expect, themes, newThemes, matrixThemes, selectTheme, openPage, waitForPageResources, screenshot, routeResources, assertWatchLayout, guideURL, prepareGuide, choosePlayingOption, assertGuideLayout } from './fixtures.js';
+import { test, expect, themes, newThemes, matrixThemes, goldenOrbitField, selectTheme, openPage, waitForPageResources, screenshot, routeResources, assertWatchLayout, guideURL, prepareGuide, choosePlayingOption, assertGuideLayout } from './fixtures.js';
 
 test.beforeEach(async ({ request }) => {
   await selectTheme(request, 'metal-1');
@@ -122,10 +122,14 @@ test('applying and saving a theme uses the real configuration handlers', async (
 for (const theme of newThemes) {
   test(`new bundled theme ${theme} loads on Channels`, async ({ page, request }) => {
     await selectTheme(request, theme);
-    const stylesheet = page.waitForResponse(response =>
-      new URL(response.url()).pathname === `/themes/${theme}/theme.css`);
-    await openPage(page, '/channels?day=2026-10-17');
-    expect((await stylesheet).ok()).toBeTruthy();
+    const [stylesheet] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === `/themes/${theme}/theme.css`),
+      openPage(page, '/channels?day=2026-10-17'),
+      theme === 'golden-orbit-1' && page.waitForEvent('requestfinished', request =>
+        request.resourceType() === 'image' && new URL(request.url()).pathname === goldenOrbitField &&
+        request.existingResponse()?.ok()),
+    ]);
+    expect(stylesheet.ok()).toBeTruthy();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme-source', 'bundled');
     await expect(page.locator('.epg-item').first()).toBeVisible();
@@ -261,6 +265,7 @@ test('Playing Today hourly dropdowns advance invalid ends, preserve later ends a
     await page.getByRole('link', { name: 'Next day', exact: true }).click();
     await expect(page.locator('#playing-end')).toHaveValue('24:00');
     expect(new URL(page.url()).searchParams.get('view')).toBe(view);
+    await waitForPageResources(page);
     await page.reload();
     await waitForPageResources(page);
     await expect(page.locator('#playing-start')).toHaveValue('23:00');

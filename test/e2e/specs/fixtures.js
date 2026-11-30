@@ -5,6 +5,8 @@ import path from 'node:path';
 const resourceRoot = path.resolve(import.meta.dirname, '../../../.cache/e2e-resources');
 const resources = JSON.parse(await readFile(new URL('../resources.lock.json', import.meta.url), 'utf8'));
 
+export const goldenOrbitField = '/themes/golden-orbit-1/assets/field-recess.webp';
+
 export const screenshotComparisonOptions = Object.freeze({
   'aurora-glass-1-mobile-timers': { maxDiffPixels: 100 },
   'dark-mobile-playing-guide': { maxDiffPixels: 70 },
@@ -31,18 +33,36 @@ export const screenshotComparisonOptions = Object.freeze({
 export const test = base.extend({
   page: async ({ page }, use) => {
     const failures = [];
+    let replacedFieldRequest;
+    page.on('framenavigated', frame => {
+      if (frame !== page.mainFrame() || !replacedFieldRequest) return;
+      failures.push(`NS_BINDING_ABORTED ${replacedFieldRequest}`);
+      replacedFieldRequest = undefined;
+    });
     page.on('pageerror', error => failures.push(error.message));
     page.on('response', response => {
       if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`);
     });
     page.on('requestfailed', request => {
-      if (request.failure()?.errorText !== 'net::ERR_ABORTED') {
-        failures.push(`${request.failure()?.errorText} ${request.url()}`);
+      const error = request.failure()?.errorText;
+      if (error === 'NS_BINDING_ABORTED' && request.resourceType() === 'image' &&
+          request.frame() === page.mainFrame() && new URL(request.url()).pathname === goldenOrbitField) {
+        // Firefox can cancel the native select's image before the enhanced select loads it.
+        replacedFieldRequest = request.url();
+      } else if (error !== 'net::ERR_ABORTED') {
+        failures.push(`${error} ${request.url()}`);
+      }
+    });
+    page.on('requestfinished', request => {
+      if (request.url() === replacedFieldRequest && request.frame() === page.mainFrame() &&
+          request.resourceType() === 'image' && request.existingResponse()?.ok()) {
+        replacedFieldRequest = undefined;
       }
     });
     await routeResources(page, failures);
     await page.clock.install({ time: new Date('2026-10-17T12:00:00Z') });
     await use(page);
+    if (replacedFieldRequest) failures.push(`NS_BINDING_ABORTED ${replacedFieldRequest}`);
     expect(failures, 'Browser errors and unavailable resources').toEqual([]);
   },
 });

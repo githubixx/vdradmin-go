@@ -138,9 +138,11 @@ separate; the cyan HUD guide regressions also remain. This reduces repeated
 layout and screenshot coverage, but does not visually verify every HUD palette.
 Interaction tests cover menus, theme options,
 htmx refresh, explicit theme selection, mobile navigation, and native controls.
-Reload checks await the shared font/image readiness helper before teardown,
-preventing Firefox from cancelling outstanding font requests; request-failure
-reporting remains strict.
+The hourly-filter reload check awaits the shared font/image readiness helper
+before reloading and again afterward to avoid cancelling font requests.
+Firefox can cancel Golden Orbit's field artwork when native selects are enhanced;
+the smoke test requires the replacement image request to finish successfully.
+An abort without a successful replacement in the same page still fails the test.
 The suite also covers both OS color schemes in system mode.
 Programme-column alignment checks exercise the 20 matrix themes on Channels and
 Playing at 1440px, 769px, and 390px in Chromium and Firefox, including varied
