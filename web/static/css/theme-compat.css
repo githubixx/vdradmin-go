@@ -335,6 +335,15 @@
     color: rgba(8, 10, 13, 0.94);
 }
 
+/* Keep the canvas fixed and the tall Wanted Channels listboxes free of pill clipping. */
+:root:where([data-theme-source="bundled"]):is([data-theme="tactile-cyan-1"], [data-theme="glas-3"]) body {
+    background-attachment: fixed;
+}
+
+:root:where([data-theme-source="bundled"]):is([data-theme="tactile-cyan-1"], [data-theme="glas-3"]) :is(#vdr_available_channels, #vdr_wanted_channels) {
+    border-radius: 0.5rem;
+}
+
 /* golden-moon: VDR domain components. */
 :root:where([data-theme-source="bundled"])[data-theme="golden-moon"] .epg-item,
 :root:where([data-theme-source="bundled"])[data-theme="golden-moon"] .recording-item {

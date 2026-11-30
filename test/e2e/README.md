@@ -17,7 +17,7 @@ CHROMA_UI_DIR= bash scripts/test-e2e.sh
 The default fixture builder uses the Chroma revision pinned in `go.mod`, not a
 local checkout. It and UI CI first run the non-publishing standalone dependency
 preflight with workspaces disabled. The current pin is the published Chroma UI
-release `v0.3.0`; a separate Chroma checkout is not required.
+release `v0.4.1`; a separate Chroma checkout is not required.
 
 For coordinated local changes, optionally run:
 
@@ -126,19 +126,23 @@ differing pixels. Do not broaden these exceptions to accommodate application
 changes. Local passes alone do not prove identical rendering on another CI
 host; review failed CI images before attributing differences to rendering noise.
 
-The inventory check retains all 39 themes. The browser matrix covers the 19
-non-HUD themes, including `spaceship-2`, plus `spaceship-blue-light` as the
-representative for the 20 color variants. These 20 themes cover channels and
-timers at desktop and mobile widths. Selected themes additionally cover
+The inventory check covers all 49 themes. The ten themes added in Chroma UI
+v0.4.1 also have Channels smoke tests in both browsers. The reference browser
+matrix covers the 19 original non-HUD themes, including `spaceship-2`, plus
+`spaceship-blue-light` as the representative for the 20 color variants.
+These 20 themes cover channels and timers at desktop and mobile widths.
+Selected themes additionally cover
 recordings, configuration, the Watch TV shell, and event details. The focused
 grey-light mobile recordings and grey dark/light desktop Watch checks remain
 separate; the cyan HUD guide regressions also remain. This reduces repeated
 layout and screenshot coverage, but does not visually verify every HUD palette.
 Interaction tests cover menus, theme options,
 htmx refresh, explicit theme selection, mobile navigation, and native controls.
-Reload checks await the shared font/image readiness helper before teardown,
-preventing Firefox from cancelling outstanding font requests; request-failure
-reporting remains strict.
+The hourly-filter reload check awaits the shared font/image readiness helper
+before reloading and again afterward to avoid cancelling font requests.
+Firefox can cancel Golden Orbit's field artwork when native selects are enhanced;
+the smoke test requires the replacement image request to finish successfully.
+An abort without a successful replacement in the same page still fails the test.
 The suite also covers both OS color schemes in system mode.
 Programme-column alignment checks exercise the 20 matrix themes on Channels and
 Playing at 1440px, 769px, and 390px in Chromium and Firefox, including varied

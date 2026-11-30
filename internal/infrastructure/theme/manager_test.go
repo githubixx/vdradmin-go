@@ -66,12 +66,14 @@ func request(handler http.Handler, method, path string) *httptest.ResponseRecord
 	return w
 }
 
+const bundledThemeCount = 49
+
 func TestEmbeddedAndLocalMerge(t *testing.T) {
 	dir := testDirectory(t)
 	m := discoveredManager(t, dir)
 	bundled := m.GetAvailableThemes()
-	if len(bundled) != 39 || !sort.StringsAreSorted(bundled) {
-		t.Fatalf("expected 39 sorted embedded themes, got %v", bundled)
+	if len(bundled) != bundledThemeCount || !sort.StringsAreSorted(bundled) {
+		t.Fatalf("expected %d sorted embedded themes, got %v", bundledThemeCount, bundled)
 	}
 	for id, name := range map[string]string{
 		"leather-style-black-1": "Leather Style Black 1",
@@ -93,7 +95,7 @@ func TestEmbeddedAndLocalMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := m.GetAvailableThemes()
-	if len(ids) != 40 || !sort.StringsAreSorted(ids) {
+	if len(ids) != len(bundled)+1 || !sort.StringsAreSorted(ids) {
 		t.Fatalf("expected merged sorted IDs, got %v", ids)
 	}
 	expectedIDs := append([]string(nil), ids...)
@@ -121,7 +123,7 @@ func TestMissingDirectoryCanAppearOnReload(t *testing.T) {
 	dir := filepath.Join(testDirectory(t), "later")
 	m := discoveredManager(t, dir)
 	handler := m.Handler(nil)
-	if len(m.GetAvailableThemes()) != 39 {
+	if len(m.GetAvailableThemes()) != bundledThemeCount {
 		t.Fatal("missing optional directory did not use embedded themes")
 	}
 	if got := request(handler, http.MethodGet, "/themes/light/theme.css"); got.Code != http.StatusOK {

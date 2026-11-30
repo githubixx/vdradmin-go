@@ -1,4 +1,4 @@
-import { test, expect, matrixThemes, selectTheme, openPage, waitForPageResources, screenshot, routeResources, assertWatchLayout, guideURL, prepareGuide, choosePlayingOption, assertGuideLayout } from './fixtures.js';
+import { test, expect, themes, newThemes, matrixThemes, goldenOrbitField, selectTheme, openPage, waitForPageResources, screenshot, routeResources, assertWatchLayout, guideURL, prepareGuide, choosePlayingOption, assertGuideLayout } from './fixtures.js';
 
 test.beforeEach(async ({ request }) => {
   await selectTheme(request, 'metal-1');
@@ -93,7 +93,8 @@ test('explicit theme wins over browser preference and legacy cookie', async ({ p
 test('theme options and enhanced selects are available', async ({ page }) => {
   await openPage(page, '/configurations');
   const themeSelect = page.locator('select[name="ui_theme"]');
-  await expect(themeSelect.locator('option')).toHaveCount(40);
+  const options = await themeSelect.locator('option').evaluateAll(options => options.map(option => option.value).sort());
+  expect(options).toEqual(['system', ...themes].sort());
   await expect(themeSelect.locator('option[value="leather-style-black-1"]')).toHaveText('Leather Style Black 1');
   await expect(themeSelect.locator('option[value="leather-style-red-1"]')).toHaveText('Leather Style Red 1');
   await expect(themeSelect).toHaveValue('metal-1');
@@ -110,13 +111,54 @@ test('applying and saving a theme uses the real configuration handlers', async (
   const themeSelect = page.locator('select[name="ui_theme"]');
   const selectContainer = themeSelect.locator('..');
   await selectContainer.locator('.custom-select-trigger').click();
-  await selectContainer.locator('.custom-select-dropdown').getByText('Light', { exact: true }).click();
+  await selectContainer.locator('.custom-select-dropdown').getByText('Astro Visor 1', { exact: true }).click();
   await page.getByRole('button', { name: 'Apply', exact: true }).first().click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'astro-visor-1');
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('select[name="ui_theme"]')).toHaveValue('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'astro-visor-1');
+  await expect(page.locator('select[name="ui_theme"]')).toHaveValue('astro-visor-1');
 });
+
+for (const theme of newThemes) {
+  test(`new bundled theme ${theme} loads on Channels`, async ({ page, request }) => {
+    await selectTheme(request, theme);
+    const [stylesheet] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === `/themes/${theme}/theme.css`),
+      openPage(page, '/channels?day=2026-10-17'),
+      theme === 'golden-orbit-1' && page.waitForEvent('requestfinished', request =>
+        request.resourceType() === 'image' && new URL(request.url()).pathname === goldenOrbitField &&
+        request.existingResponse()?.ok()),
+    ]);
+    expect(stylesheet.ok()).toBeTruthy();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme-source', 'bundled');
+    await expect(page.locator('.epg-item').first()).toBeVisible();
+  });
+}
+
+for (const theme of ['tactile-cyan-1', 'glas-3']) {
+  test(`${theme} keeps the background fixed and Wanted Channels readable`, async ({ page, request }) => {
+    await selectTheme(request, theme);
+    await openPage(page, '/configurations');
+    const body = page.locator('body');
+    await expect.soft(body).toHaveCSS('background-attachment', /^(fixed)(, fixed)*$/);
+
+    for (const id of ['vdr_available_channels', 'vdr_wanted_channels']) {
+      const list = page.locator(`#${id}`);
+      await expect(list).toBeVisible();
+      const largestCorner = await list.evaluate(element => {
+        const style = getComputedStyle(element);
+        return Math.max(...[style.borderTopLeftRadius, style.borderTopRightRadius,
+          style.borderBottomLeftRadius, style.borderBottomRightRadius].map(value => parseFloat(value)));
+      });
+      expect.soft(largestCorner, `${id} must not clip its first and last rows`).toBeLessThanOrEqual(8);
+    }
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect.soft(body).toHaveCSS('background-attachment', /^(fixed)(, fixed)*$/);
+  });
+}
 
 test('recording filters make real htmx requests and preserve results', async ({ page }) => {
   await openPage(page, '/recordings');
@@ -223,6 +265,7 @@ test('Playing Today hourly dropdowns advance invalid ends, preserve later ends a
     await page.getByRole('link', { name: 'Next day', exact: true }).click();
     await expect(page.locator('#playing-end')).toHaveValue('24:00');
     expect(new URL(page.url()).searchParams.get('view')).toBe(view);
+    await waitForPageResources(page);
     await page.reload();
     await waitForPageResources(page);
     await expect(page.locator('#playing-start')).toHaveValue('23:00');

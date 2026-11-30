@@ -12,7 +12,7 @@ These are always available:
 
 ## Bundled Themes
 
-All 39 themes are embedded by
+All 49 themes are embedded by
 [Chroma UI](https://github.com/githubixx/chroma-ui); an installed `themes/`
 directory is no longer required. VDR keeps its page layouts, domain-specific
 theme adjustments, menu contents, authorization, and configured selection.
@@ -36,23 +36,33 @@ Theme IDs are the directory names (for example: `luxury-1`).
 
 Curated themes currently included:
 
+- `astro-visor-1`
 - `aurora-glass-1`
 - `cartoon-1`
 - `crt-starfield-1`
 - `fitness`
 - `glas-1`
+- `glas-2`
+- `glas-3`
 - `gold-1`
 - `golden-moon`
+- `golden-orbit-1`
 - `leather-style-black-1`
 - `leather-style-red-1`
 - `lighting-1`
 - `luxury-1`
 - `mantle-1`
 - `metal-1`
+- `noir-observatory-1`
+- `orbital-amber-1`
+- `orbital-amber-2`
 - `retro-arcade`
+- `retro-arcade-2`
+- `retro-telemetry-1`
 - `solar-system-1`
 - `space-night-1`
 - `spaceship-2`
+- `tactile-cyan-1`
 
 Spaceship themes currently included:
 
@@ -81,6 +91,8 @@ VDR compatibility rules. Existing domain class names remain available alongside
 generic component hooks for custom themes. Built-in-theme-specific compatibility
 rules apply only when `data-theme-source="bundled"` is rendered; complete local
 replacements with the same ID retain control of their theme styling.
+For Tactile Cyan 1 and Glas 3, VDR keeps the background fixed to the viewport
+and uses smaller corners on the Wanted Channels lists so the rows remain readable.
 Generic items follow Chroma UI's
 [item state color contract](https://github.com/githubixx/chroma-ui#item-state-color-contract):
 active borders are green, warnings yellow/orange, and errors red. Default
