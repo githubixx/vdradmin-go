@@ -69,7 +69,7 @@ export { expect };
 const hudThemes = ['blue', 'cyan', 'green', 'grey', 'magenta', 'mono', 'orange', 'purple', 'red', 'yellow']
   .flatMap(color => [`spaceship-${color}-dark`, `spaceship-${color}-light`]);
 
-export const themes = [
+const referenceThemes = [
   'aurora-glass-1', 'cartoon-1', 'crt-starfield-1', 'dark', 'fitness',
   'glas-1', 'gold-1', 'golden-moon', 'leather-style-black-1',
   'leather-style-red-1', 'light', 'lighting-1', 'luxury-1',
@@ -78,7 +78,13 @@ export const themes = [
   ...hudThemes,
 ];
 
-export const matrixThemes = themes.filter(theme => !hudThemes.includes(theme) || theme === 'spaceship-blue-light');
+export const newThemes = [
+  'astro-visor-1', 'glas-2', 'glas-3', 'golden-orbit-1', 'noir-observatory-1',
+  'orbital-amber-1', 'orbital-amber-2', 'retro-arcade-2', 'retro-telemetry-1', 'tactile-cyan-1',
+];
+
+export const themes = [...referenceThemes, ...newThemes];
+export const matrixThemes = referenceThemes.filter(theme => !hudThemes.includes(theme) || theme === 'spaceship-blue-light');
 
 export const representatives = [
   'light', 'dark', 'cartoon-1', 'metal-1', 'spaceship-blue-light',

@@ -6,8 +6,8 @@
 
 Use these commands after a tagged release includes the package support in this directory. The checked-in `0.10.0` metadata is a release template and cannot package that earlier archive because it predates the renamed executable and staged install target.
 
-Chroma UI is pinned in the upstream Go module to the published release
-`v0.1.0`. Standalone builds fetch that exact version; no sibling checkout
+Chroma UI is pinned to a published version in the upstream `go.mod`.
+Standalone builds fetch that exact version; no sibling checkout
 or local workspace is required. Do not add local module
 replacements or workspace files to the package sources. The VDR release archive
 being packaged must include this dependency pin and the packaging support.

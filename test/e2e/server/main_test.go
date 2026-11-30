@@ -174,10 +174,11 @@ func TestEmbeddedThemesWithoutThemeDirectory(t *testing.T) {
 			t.Errorf("unexpected handler errors:\n%s", logs.String())
 		}
 	})
-	if ids := f.themes.GetAvailableThemes(); len(ids) != 39 {
-		t.Fatalf("embedded theme count = %d, want 39", len(ids))
+	ids := f.themes.GetAvailableThemes()
+	if len(ids) != 49 {
+		t.Fatalf("embedded theme count = %d, want 49", len(ids))
 	}
-	for _, id := range f.themes.GetAvailableThemes() {
+	for _, id := range ids {
 		requireStatus(t, request(f, "GET", "/themes/"+id+"/theme.css", "admin", "", ""), http.StatusOK)
 	}
 	for _, path := range []string{
