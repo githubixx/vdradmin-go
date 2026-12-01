@@ -17,7 +17,7 @@ CHROMA_UI_DIR= bash scripts/test-e2e.sh
 The default fixture builder uses the Chroma revision pinned in `go.mod`, not a
 local checkout. It and UI CI first run the non-publishing standalone dependency
 preflight with workspaces disabled. The current pin is the published Chroma UI
-release `v0.4.1`; a separate Chroma checkout is not required.
+release `v0.5.0`; a separate Chroma checkout is not required.
 
 For coordinated local changes, optionally run:
 
@@ -126,8 +126,13 @@ differing pixels. Do not broaden these exceptions to accommodate application
 changes. Local passes alone do not prove identical rendering on another CI
 host; review failed CI images before attributing differences to rendering noise.
 
-The inventory check covers all 49 themes. The ten themes added in Chroma UI
-v0.4.1 also have Channels smoke tests in both browsers. The reference browser
+The v0.5.0 upgrade refreshed references for the Matrix 1 dropdown entry and
+the rendering changes from Chroma's bundled font files. The existing
+per-image tolerances did not change.
+
+The inventory check covers all 50 themes. Matrix 1 and the ten themes added
+in Chroma UI v0.4.1 have Channels smoke tests in both browsers. The Matrix 1
+check also verifies a successful same-origin font request. The reference browser
 matrix covers the 19 original non-HUD themes, including `spaceship-2`, plus
 `spaceship-blue-light` as the representative for the 20 color variants.
 These 20 themes cover channels and timers at desktop and mobile widths.
@@ -140,8 +145,9 @@ Interaction tests cover menus, theme options,
 htmx refresh, explicit theme selection, mobile navigation, and native controls.
 The hourly-filter reload check awaits the shared font/image readiness helper
 before reloading and again afterward to avoid cancelling font requests.
-Firefox can cancel Golden Orbit's field artwork when native selects are enhanced;
-the smoke test requires the replacement image request to finish successfully.
+Firefox can cancel Golden Orbit's and Matrix 1's field artwork when native
+selects are enhanced; the smoke tests require the replacement image requests
+to finish successfully.
 An abort without a successful replacement in the same page still fails the test.
 The suite also covers both OS color schemes in system mode.
 Programme-column alignment checks exercise the 20 matrix themes on Channels and
@@ -285,29 +291,21 @@ Port 18763 must be free; the runner refuses to reuse an existing server.
 
 ## External resources
 
-Production Google Fonts imports and htmx references are unchanged. Browser
-tests fulfill those requests from a test-only cache verified against SHA-256
-hashes in `resources.lock.json`. The same applies to Watch TV's pinned hls.js.
-This keeps the actual font files and JavaScript
-implementation stable without redistributing them in the repository.
+Chroma UI bundles theme fonts, so browser tests load them directly from the
+fixture server instead of Google Fonts. The only locked external resources
+are htmx and Watch TV's hls.js. Browser tests fulfill those requests from a
+test-only cache verified against SHA-256 hashes in `resources.lock.json`.
 
-The reviewed Google Fonts CSS responses are stored in `test/e2e/resources/`
-under their SHA-256 names. Google Fonts CSS endpoints can return different
-bytes across requests or locations, so cold builds use these test-only fixtures
-rather than refetching mutable stylesheets. Font binaries and version-pinned
-JavaScript are still downloaded into the ignored cache and strictly verified;
-they are not committed. Missing or modified CSS fixtures fail explicitly, even
-when a warm cache exists.
-
-`npm run test:e2e:resources` verifies the CSS fixtures, downloads other missing
-cached resources, and rejects any hash mismatch. To intentionally update the
-resource lock and CSS fixtures, first download the pinned Chroma module with
+`npm run test:e2e:resources` downloads missing cached resources and rejects
+any hash mismatch. To intentionally update the resource lock, first download
+the pinned Chroma module with
 `GOWORK=off go mod download github.com/githubixx/chroma-ui`, then run
 `npm run test:e2e:resources:update`, review URL/hash changes, and review the
 resulting screenshot differences. Discovery includes the pinned Chroma shared
 and theme stylesheets plus VDR templates/styles and any local overrides.
-A cold cache requires network access during
-setup; screenshot rendering does not depend on live external responses.
+If an external stylesheet is added, keep its reviewed CSS fixture in
+`test/e2e/resources/` alongside the lock update. A cold cache requires network
+access during setup; screenshot rendering does not depend on live external responses.
 
 Run `npm run test:e2e:resources:test` for the offline resource-bootstrap
 regressions. The Docker build also runs them before preparing its cold cache.

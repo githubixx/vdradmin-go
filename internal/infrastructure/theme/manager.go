@@ -104,7 +104,7 @@ func (m *Manager) IsValidTheme(id string) bool {
 	return ok
 }
 
-// Handler forwards Chroma's /css, /js, and /themes path space unchanged.
+// Handler forwards Chroma's /css, /js, /fonts, and /themes paths unchanged.
 // Mount with http.StripPrefix when using an application-specific URL prefix.
 func (m *Manager) Handler(logger *slog.Logger) http.Handler {
 	if logger == nil {

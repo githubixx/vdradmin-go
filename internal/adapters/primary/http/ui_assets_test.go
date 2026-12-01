@@ -76,3 +76,27 @@ func TestSharedAssetsAndLegacyArtwork(t *testing.T) {
 		t.Fatal("legacy stylesheet lost relative artwork URL")
 	}
 }
+
+func TestBundledFonts(t *testing.T) {
+	manager := theme.NewManager(filepath.Join(t.TempDir(), "missing"))
+	t.Cleanup(func() {
+		if err := manager.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := manager.Discover(); err != nil {
+		t.Fatal(err)
+	}
+	handler := &Handler{logger: slog.Default(), themeManager: manager}
+	router := SetupRoutes(handler, &config.AuthConfig{}, slog.Default(), t.TempDir())
+	for path, contentType := range map[string]string{
+		"/ui/fonts/inter/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2": "font/woff2",
+		"/fonts/sharetechmono/ShareTechMono-Regular.otf":             "font/otf",
+	} {
+		got := httptest.NewRecorder()
+		router.ServeHTTP(got, httptest.NewRequest(http.MethodGet, path, nil))
+		if got.Code != http.StatusOK || got.Body.Len() == 0 || got.Header().Get("Content-Type") != contentType {
+			t.Errorf("%s: status=%d size=%d content type=%q", path, got.Code, got.Body.Len(), got.Header().Get("Content-Type"))
+		}
+	}
+}
