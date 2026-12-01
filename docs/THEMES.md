@@ -95,6 +95,8 @@ rules apply only when `data-theme-source="bundled"` is rendered; complete local
 replacements with the same ID retain control of their theme styling.
 For Tactile Cyan 1 and Glas 3, VDR keeps the background fixed to the viewport
 and uses smaller corners on the Wanted Channels lists so the rows remain readable.
+Retro Arcade 2 menu links disable common ligatures so the bundled Share Tech
+Mono font displays both letters in `fi` rather than a dot.
 Generic items follow Chroma UI's
 [item state color contract](https://github.com/githubixx/chroma-ui#item-state-color-contract):
 active borders are green, warnings yellow/orange, and errors red. Default
@@ -104,6 +106,9 @@ the application compatibility layer rather than redefining generic statuses.
 For bundled Metal 1, timer collisions use orange borders and critical conflicts
 use red, including their timeline blocks. Its neutral button palette and
 recording treatment remain separate from these problem indicators.
+Archive jobs use Chroma UI's themed progress fill for both percentages and
+the unknown-duration sweep. With reduced motion enabled, the sweep is shown
+as a stationary segment.
 Desktop programme lists reserve a consistent font-relative width for time
 ranges, so titles and subtitles align across cards and channel groups.
 Mobile stacking and Information-popup date layouts are unchanged.

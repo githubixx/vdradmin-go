@@ -1,6 +1,6 @@
 {{define "recording_archive_job_status.html"}}
 <div id="job-status"
-    {{if or (eq .Job.Status "queued") (eq .Job.Status "running")}}hx-get="/recordings/archive/job/status?id={{.JobID}}" hx-trigger="every 1s" hx-swap="outerHTML"{{end}}>
+    {{if or (eq .Job.Status "queued") (eq .Job.Status "running")}}hx-get="/recordings/archive/job/status?id={{.JobID}}" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
 
     <div class="toolbar">
         <h3>Status</h3>
@@ -13,17 +13,18 @@
 
             <label>Progress</label>
             <div>
-                {{if .Job.Progress.KnownDuration}}
-                    <div class="progress"><div class="progress-bar" data-progress-width="{{printf "%.1f" .Job.Progress.Percent}}"></div></div>
-                    <div class="empty-state" style="padding: 0.5rem 0 0 0; text-align: left;">
-                        {{printf "%.1f" .Job.Progress.Percent}}% • out_time_ms={{.Job.Progress.OutTimeMS}} • speed={{.Job.Progress.Speed}}
-                    </div>
-                {{else}}
-                    <div class="progress"><div class="progress-indeterminate"></div></div>
-                    <div class="empty-state" style="padding: 0.5rem 0 0 0; text-align: left;">
-                        out_time_ms={{.Job.Progress.OutTimeMS}} • speed={{.Job.Progress.Speed}}
-                    </div>
-                {{end}}
+                <div class="progress">
+                    {{if gt .Job.Progress.Percent 0.0}}
+                        <div class="progress-bar archive-progress-value" data-progress-width="{{printf "%.3f" .Job.Progress.Percent}}"></div>
+                    {{else if or (eq .Job.Status "queued") (eq .Job.Status "running")}}
+                        <div class="archive-progress-sweep"><div class="progress-bar"></div></div>
+                    {{end}}
+                </div>
+                <div class="empty-state" style="padding: 0.5rem 0 0 0; text-align: left;">
+                    {{if gt .Job.Progress.Percent 0.0}}{{printf "%.1f" .Job.Progress.Percent}}% • {{end}}
+                    out_time_ms={{.Job.Progress.OutTimeMS}} • speed={{.Job.Progress.Speed}}
+                    {{with .Job.Progress.ETA}} • Estimated time remaining: {{.}}{{end}}
+                </div>
             </div>
 
             <label>Error</label>
@@ -51,7 +52,7 @@
     document.querySelectorAll('#job-status .progress-bar[data-progress-width]').forEach((bar) => {
         const width = Number.parseFloat(bar.dataset.progressWidth || '');
         if (Number.isFinite(width)) {
-            bar.style.width = `${width.toFixed(1)}%`;
+            bar.style.width = `${width}%`;
         }
     });
 </script>

@@ -1342,6 +1342,29 @@ main.page-playing.playing-guide .epg-time time {
     gap: 0.25rem;
 }
 
+.archive-progress-sweep {
+    position: absolute;
+    inset-block: 0;
+    left: 30%;
+    width: 40%;
+    animation: progress-sweep 1.2s infinite;
+}
+
+.archive-progress-sweep > .progress-bar {
+    width: 100%;
+}
+
+.archive-progress-value {
+    min-width: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .archive-progress-sweep,
+    .progress .archive-progress-sweep > .progress-bar {
+        animation: none;
+    }
+}
+
 @media (max-width: 768px) {
 .epg-item,
 .timer-item,

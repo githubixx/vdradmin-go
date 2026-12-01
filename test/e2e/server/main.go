@@ -22,6 +22,7 @@ import (
 	"time"
 
 	httpAdapter "github.com/githubixx/vdradmin-go/internal/adapters/primary/http"
+	"github.com/githubixx/vdradmin-go/internal/application/archive"
 	"github.com/githubixx/vdradmin-go/internal/application/services"
 	"github.com/githubixx/vdradmin-go/internal/infrastructure/config"
 	"github.com/githubixx/vdradmin-go/internal/infrastructure/theme"
@@ -42,6 +43,7 @@ type fixtureServer struct {
 	configPath   string
 	initialTheme string
 	logger       *slog.Logger
+	archiveJob   *template.Template
 }
 
 func loadTemplates(dir string) (map[string]*template.Template, error) {
@@ -109,7 +111,7 @@ func newFixture(root, initialTheme string, logger *slog.Logger) (_ *fixtureServe
 	}()
 	f := &fixtureServer{
 		themes: themes, storage: storage, configPath: filepath.Join(storage, "config.yaml"),
-		initialTheme: initialTheme, logger: logger,
+		initialTheme: initialTheme, logger: logger, archiveJob: templates["recording_archive_job.html"],
 	}
 	f.cfg, err = f.defaultConfig()
 	if err != nil {
@@ -199,6 +201,24 @@ func (f *fixtureServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *fixtureServer) serveControl(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	switch r.URL.Path {
+	case "/__test/archive-job":
+		if r.Method != http.MethodGet {
+			controlMethodError(w, http.MethodGet)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := f.archiveJob.ExecuteTemplate(w, "recording_archive_job.html", map[string]any{
+			"JobID": "fixture",
+			"Job": archive.JobSnapshot{
+				ID:       "fixture",
+				Status:   archive.JobRunning,
+				Progress: archive.Progress{KnownDuration: true},
+			},
+			"ThemeMode":   f.cfg.UI.Theme,
+			"ThemeSource": "bundled",
+		}); err != nil {
+			f.controlError(w, err)
+		}
 	case "/__test/ready":
 		if r.Method != http.MethodGet {
 			controlMethodError(w, http.MethodGet)

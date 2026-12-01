@@ -412,7 +412,9 @@ The **Recordings** page (`/recordings`) includes an **Archive** action (admin-on
 Requirements:
 
 - `ffmpeg` installed on the `vdradmin-go` host
-- Optional (for percentage progress): `ffprobe`
+- Optional: `ffprobe` measures recording duration for percentage progress and
+  an estimated time remaining. The job page refreshes every two seconds and
+  shows a themed sweep while progress cannot yet be measured.
 
 Configuration:
 

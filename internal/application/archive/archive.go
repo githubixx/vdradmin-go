@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -411,7 +412,16 @@ type Progress struct {
 	Percent       float64
 	OutTimeMS     int64
 	Speed         string
+	Remaining     time.Duration
 	Raw           map[string]string
+}
+
+// ETA is empty until a remaining time can be estimated.
+func (p Progress) ETA() string {
+	if p.Remaining <= 0 {
+		return ""
+	}
+	return p.Remaining.String()
 }
 
 type JobSnapshot struct {
@@ -679,6 +689,7 @@ func (m *JobManager) Start(ctx context.Context, plan Plan, instanceID string) (s
 		j.mu.Lock()
 		defer j.mu.Unlock()
 		j.ended = time.Now()
+		j.progress.Remaining = 0
 		if err != nil {
 			j.status = JobFailed
 			if errors.Is(err, context.Canceled) {
@@ -688,22 +699,21 @@ func (m *JobManager) Start(ctx context.Context, plan Plan, instanceID string) (s
 			}
 		} else {
 			j.status = JobSuccess
+			j.progress.Percent = 100
 		}
 	}()
 
 	return jobID, nil
 }
 
-func ffprobeDurationSeconds(ctx context.Context, concatList string) (float64, error) {
-	// Try to compute duration via ffprobe; may not be available.
-	cmd := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-f", "concat",
-		"-safe", "0",
-		"-i", concatList,
+func ffprobeDurationSeconds(ctx context.Context, input string, inputOptions ...string) (float64, error) {
+	args := append([]string{"-v", "error"}, inputOptions...)
+	args = append(args,
+		"-i", input,
 		"-show_entries", "format=duration",
 		"-of", "default=nw=1:nk=1",
 	)
+	cmd := exec.CommandContext(ctx, "ffprobe", args...)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, err
@@ -716,10 +726,71 @@ func ffprobeDurationSeconds(ctx context.Context, concatList string) (float64, er
 	if err != nil {
 		return 0, err
 	}
-	if v <= 0 {
-		return 0, errors.New("non-positive duration")
+	if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, fmt.Errorf("invalid duration %q", s)
 	}
 	return v, nil
+}
+
+func probeRecordingDuration(ctx context.Context, concatList string, segments []string) (float64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	duration, err := ffprobeDurationSeconds(ctx, concatList, "-f", "concat", "-safe", "0")
+	if err == nil || errors.Is(err, exec.ErrNotFound) {
+		return duration, err
+	}
+	// The concat demuxer can report N/A for MPEG-TS even when each segment has a duration.
+	for i, segment := range segments {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		seconds, err := ffprobeDurationSeconds(ctx, segment)
+		if err != nil {
+			return 0, fmt.Errorf("probe segment %d: %w", i+1, err)
+		}
+		duration += seconds
+	}
+	return duration, nil
+}
+
+type archiveETA struct {
+	sampledAt time.Time
+	output    float64
+	rate      float64
+}
+
+func (e *archiveETA) update(now time.Time, output, duration float64, previous time.Duration) time.Duration {
+	if e.sampledAt.IsZero() {
+		e.sampledAt, e.output = now, output
+		return 0
+	}
+	if output >= duration {
+		return 0
+	}
+	interval := 2 * time.Second
+	if e.rate == 0 {
+		interval = 3 * time.Second
+	}
+	elapsed := now.Sub(e.sampledAt)
+	if elapsed < interval {
+		return previous
+	}
+	rate := (output - e.output) / elapsed.Seconds()
+	e.sampledAt, e.output = now, output
+	if rate <= 0 {
+		e.rate = 0
+		return 0
+	}
+	if e.rate == 0 {
+		e.rate = rate
+	} else {
+		e.rate = 0.7*e.rate + 0.3*rate
+	}
+	seconds := math.Ceil((duration - output) / e.rate)
+	if seconds >= float64(math.MaxInt64/int64(time.Second)) {
+		return 0
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func parseProgressLine(kv string) (key string, val string, ok bool) {
@@ -790,11 +861,15 @@ func runArchive(ctx context.Context, job *Job, plan Plan) error {
 		return err
 	}
 
-	// Best-effort duration probe (for percentage).
-	if dur, err := ffprobeDurationSeconds(ctx, concatList); err == nil {
+	duration, probeErr := probeRecordingDuration(ctx, concatList, plan.Segments)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if probeErr != nil {
+		job.addLog(fmt.Sprintf("Recording duration unavailable: %v", probeErr))
+	} else {
 		job.mu.Lock()
 		job.progress.KnownDuration = true
-		job.progress.Raw["duration_seconds"] = fmt.Sprintf("%.3f", dur)
 		job.mu.Unlock()
 	}
 
@@ -828,6 +903,7 @@ func runArchive(ctx context.Context, job *Job, plan Plan) error {
 	// Parse progress from stdout.
 	progressDone := make(chan struct{})
 	go func() {
+		var eta archiveETA
 		scanner := bufio.NewScanner(stdout)
 		for scanner.Scan() {
 			k, v, ok := parseProgressLine(scanner.Text())
@@ -839,27 +915,19 @@ func runArchive(ctx context.Context, job *Job, plan Plan) error {
 				job.progress.Raw = map[string]string{}
 			}
 			job.progress.Raw[k] = v
-			if k == "out_time_ms" {
-				if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+			if k == "out_time_us" || k == "out_time_ms" {
+				if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n >= 0 {
 					job.progress.OutTimeMS = n
-					if job.progress.KnownDuration {
-						if ds, ok := job.progress.Raw["duration_seconds"]; ok {
-							if dur, err := strconv.ParseFloat(ds, 64); err == nil && dur > 0 {
-								pct := (float64(n) / 1_000_000.0) / dur * 100.0
-								if pct < 0 {
-									pct = 0
-								}
-								if pct > 100 {
-									pct = 100
-								}
-								job.progress.Percent = pct
-							}
-						}
-					}
 				}
 			}
 			if k == "speed" {
 				job.progress.Speed = v
+			}
+			if k == "progress" && job.progress.KnownDuration {
+				// FFmpeg's legacy out_time_ms key also represents microseconds.
+				output := float64(job.progress.OutTimeMS) / 1_000_000
+				job.progress.Percent = min(output/duration*100, 100)
+				job.progress.Remaining = eta.update(time.Now(), output, duration, job.progress.Remaining)
 			}
 			job.mu.Unlock()
 		}
@@ -876,10 +944,10 @@ func runArchive(ctx context.Context, job *Job, plan Plan) error {
 		close(stderrDone)
 	}()
 
-	// Wait for ffmpeg.
-	err = cmd.Wait()
+	// Drain final progress and logs before Wait closes the pipes.
 	<-progressDone
 	<-stderrDone
+	err = cmd.Wait()
 	if err != nil {
 		_ = os.Remove(tmpOut)
 		return fmt.Errorf("ffmpeg failed: %w", err)
