@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VDRAdmin-go - Archive Job</title>
     <link rel="stylesheet" href="/ui/css/base.css?v=20261017-chroma">
-    <link rel="stylesheet" href="/static/css/base.css?v=20261017-chroma">
+    <link rel="stylesheet" href="/static/css/base.css?v=20261201-archive-progress">
     {{if and .ThemeMode (ne .ThemeMode "system")}}<link rel="stylesheet" href="/themes/{{.ThemeMode}}/theme.css?v=20260212-Z">{{end}}
     <link rel="stylesheet" href="/static/css/theme-compat.css?v=20261106-chroma-v0.3.0">
     <script src="/ui/js/theme.js?v=20261017-chroma" defer></script>
@@ -48,16 +48,23 @@
 
                 <label>Progress</label>
                 <div>
+                    {{$active := or (eq .Job.Status "queued") (eq .Job.Status "running")}}
+                    {{$hasPercent := gt .Job.Progress.Percent 0.0}}
                     <div class="progress">
-                        <div id="progress-bar" class="progress-bar" data-initial-width="{{if .Job.Progress.KnownDuration}}{{printf "%.1f" .Job.Progress.Percent}}{{else}}{{if or (eq .Job.Status "queued") (eq .Job.Status "running")}}0{{else}}100{{end}}{{end}}"></div>
-                        <div id="progress-indeterminate" class="progress-indeterminate" {{if or .Job.Progress.KnownDuration (and (ne .Job.Status "queued") (ne .Job.Status "running"))}}hidden{{end}}></div>
+                        <div id="progress-bar" class="progress-bar archive-progress-value" data-initial-width="{{printf "%.3f" .Job.Progress.Percent}}" {{if not $hasPercent}}hidden{{end}}></div>
+                        <div id="progress-indeterminate" class="archive-progress-sweep" {{if or $hasPercent (not $active)}}hidden{{end}}>
+                            <div class="progress-bar"></div>
+                        </div>
                     </div>
                     <div id="progress-meta" class="empty-state" style="padding: 0.5rem 0 0 0; text-align: left;">
-                        {{if .Job.Progress.KnownDuration}}
+                        {{if $hasPercent}}
                             {{printf "%.1f" .Job.Progress.Percent}}% • out_time_ms={{.Job.Progress.OutTimeMS}} • speed={{.Job.Progress.Speed}}
+                        {{else if $active}}
+                            Measuring progress… • out_time_ms={{.Job.Progress.OutTimeMS}} • speed={{.Job.Progress.Speed}}
                         {{else}}
                             out_time_ms={{.Job.Progress.OutTimeMS}} • speed={{.Job.Progress.Speed}}
                         {{end}}
+                        {{with .Job.Progress.ETA}} • Estimated time remaining: {{.}}{{end}}
                     </div>
                     <div id="poll-error" class="empty-state" style="padding: 0.25rem 0 0 0; text-align: left; display:none;"></div>
                 </div>
@@ -152,19 +159,13 @@
             let polling = pageEl.dataset.polling === 'true';
 
             if (barEl) {
-                const initialWidth = Number.parseFloat(barEl.dataset.initialWidth || '');
-                if (Number.isFinite(initialWidth)) {
-                    barEl.style.width = initialWidth.toFixed(1) + '%';
-                }
+                barEl.style.width = barEl.dataset.initialWidth + '%';
             }
 
             // If this is an already-finished job (opened via Jobs → Open), ensure the
             // indeterminate animation is off immediately even if we don't poll.
             if (!polling) {
                 if (indEl) indEl.hidden = true;
-                if (barEl && barEl.style.width === '0%') {
-                    barEl.style.width = '100%';
-                }
                 if (cancelEl) cancelEl.disabled = true;
             }
 
@@ -255,23 +256,16 @@
                 return (v === undefined || v === null) ? '' : v;
             }
 
-            function setProgress(p) {
+            function setProgress(p, status) {
                 if (!p || !barEl || !indEl || !metaEl) return;
-                if (p.known_duration) {
-                    indEl.hidden = true;
-                    const pct = Math.max(0, Math.min(100, Number(p.percent || 0)));
-                    barEl.style.width = pct.toFixed(1) + '%';
-                    metaEl.textContent = pct.toFixed(1) + '% • out_time_ms=' + valOrEmpty(p.out_time_ms) + ' • speed=' + valOrEmpty(p.speed);
-                } else {
-                    // Only animate indeterminate while actively running/queued.
-                    const st = (stateEl && stateEl.textContent) ? String(stateEl.textContent).trim() : '';
-                    const active = (st === 'queued' || st === 'running');
-                    indEl.hidden = !active;
-                    if (!active) {
-                        barEl.style.width = '100%';
-                    }
-                    metaEl.textContent = 'out_time_ms=' + valOrEmpty(p.out_time_ms) + ' • speed=' + valOrEmpty(p.speed);
-                }
+                const active = status === 'queued' || status === 'running';
+                const pct = Math.max(0, Math.min(100, p.percent));
+                barEl.hidden = !(pct > 0);
+                barEl.style.width = pct + '%';
+                indEl.hidden = !active || pct > 0;
+                const prefix = pct > 0 ? pct.toFixed(1) + '% • ' : active ? 'Measuring progress… • ' : '';
+                const eta = active && p.eta ? ' • Estimated time remaining: ' + p.eta : '';
+                metaEl.textContent = prefix + 'out_time_ms=' + valOrEmpty(p.out_time_ms) + ' • speed=' + valOrEmpty(p.speed) + eta;
             }
 
             async function pollOnce() {
@@ -314,7 +308,7 @@
                     }
                     appendLogs(data.log_lines);
 
-                    setProgress(data.progress);
+                    setProgress(data.progress, data.status);
 
                     if (data.status !== 'queued' && data.status !== 'running') {
                         polling = false;
@@ -344,9 +338,6 @@
 
                         // Stop indeterminate animation when finished.
                         if (indEl) indEl.hidden = true;
-                        if (barEl && (!data.progress || !data.progress.known_duration)) {
-                            barEl.style.width = '100%';
-                        }
                         if (cancelEl) cancelEl.disabled = true;
                         return;
                     }
@@ -364,7 +355,7 @@
                         pollErrEl.textContent = 'Polling error: ' + msg;
                     }
                 }
-                setTimeout(tick, 1000);
+                setTimeout(tick, 2000);
             }
 
             // If the user clicks cancel, stop the indeterminate animation immediately.

@@ -1,12 +1,91 @@
 package archive
 
 import (
+	"context"
+	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestArchiveETA(t *testing.T) {
+	var estimator archiveETA
+	start := time.Unix(100, 0)
+	var remaining time.Duration
+	for _, step := range []struct {
+		elapsed time.Duration
+		output  float64
+		want    time.Duration
+	}{
+		{0, 0, 0},
+		{2 * time.Second, 4, 0},
+		{3 * time.Second, 6, 27 * time.Second},
+		{4 * time.Second, 9, 27 * time.Second},
+		{5 * time.Second, 14, 18 * time.Second},
+		{7 * time.Second, 14, 0},
+		{8 * time.Second, 60, 0},
+	} {
+		remaining = estimator.update(start.Add(step.elapsed), step.output, 60, remaining)
+		if remaining != step.want {
+			t.Errorf("at %s: remaining = %s, want %s", step.elapsed, remaining, step.want)
+		}
+	}
+}
+
+func TestArchiveProgressWithSegmentedMPEGTS(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is unavailable: %v", tool, err)
+		}
+	}
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	first, second := filepath.Join(dir, "00001.ts"), filepath.Join(dir, "00002.ts")
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=160x90:rate=25",
+		"-t", "2", "-c:v", "mpeg2video", "-f", "mpegts", first, "-t", "1", "-c:v", "mpeg2video", "-f", "mpegts", second)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("create MPEG-TS segments: %v\n%s", err, output)
+	}
+	segments := []string{first, second}
+	list, err := WriteConcatList(dir, segments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duration, err := probeRecordingDuration(ctx, list, segments)
+	if err != nil || math.Abs(duration-3) > 0.1 {
+		t.Fatalf("recording duration = %g, err = %v; want about 3s", duration, err)
+	}
+	manager := NewJobManager()
+	id, err := manager.Start(ctx, Plan{
+		Segments: segments, FFMpegArgs: []string{"-c", "copy"},
+		Preview: Preview{TargetDir: dir, VideoPath: filepath.Join(dir, "archive.mkv")},
+	}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatalf("archive job did not finish: %v", ctx.Err())
+		case <-ticker.C:
+			job, _ := manager.Get(id)
+			if job.Status == JobQueued || job.Status == JobRunning {
+				continue
+			}
+			if job.Status != JobSuccess || !job.Progress.KnownDuration || job.Progress.Percent != 100 ||
+				job.Progress.OutTimeMS < 2_500_000 || job.Progress.ETA() != "" {
+				t.Fatalf("unexpected completed archive: status %s, error %q, progress %+v", job.Status, job.Error, job.Progress)
+			}
+			return
+		}
+	}
+}
 
 func TestParseVDRInfo_Movie(t *testing.T) {
 	info := `C X

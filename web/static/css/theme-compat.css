@@ -90,6 +90,11 @@
     content: none;
 }
 
+/* Share Tech Mono's fi ligature renders as a dot in Retro Arcade 2 menu labels. */
+:root:where([data-theme-source="bundled"])[data-theme="retro-arcade-2"] .nav-burger-menu a {
+    font-variant-ligatures: no-common-ligatures;
+}
+
 /* VDR's mono layout predates Chroma's completed Spaceship 2 palette. */
 :root:where([data-theme-source="bundled"])[data-theme="spaceship-2"] {
     --primary-rgb: initial;

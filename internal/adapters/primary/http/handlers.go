@@ -5051,6 +5051,7 @@ func (h *Handler) RecordingArchiveJobPoll(w http.ResponseWriter, r *http.Request
 			"percent":        snap.Progress.Percent,
 			"out_time_ms":    snap.Progress.OutTimeMS,
 			"speed":          snap.Progress.Speed,
+			"eta":            snap.Progress.ETA(),
 		},
 	})
 }

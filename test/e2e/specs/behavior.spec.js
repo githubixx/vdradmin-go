@@ -21,6 +21,24 @@ test('menu preserves navigation, active link, Escape focus and outside click', a
   await expect(page.getByRole('link', { name: 'Jobs', exact: true })).not.toBeVisible();
 });
 
+for (const theme of ['spaceship-2', 'retro-arcade-2']) {
+  test(`Configurations menu label renders separate letters in ${theme}`, async ({ page, request }) => {
+    await selectTheme(request, theme);
+    await openPage(page, '/channels?day=2026-10-17');
+    await page.getByLabel('Menu', { exact: true }).click();
+    const link = page.getByRole('link', { name: 'Configurations', exact: true });
+    await expect(link).toBeVisible();
+    const widths = await link.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const actual = range.getBoundingClientRect().width;
+      element.style.fontVariantLigatures = 'no-common-ligatures';
+      return { actual, unligated: range.getBoundingClientRect().width };
+    });
+    expect(widths.actual).toBeCloseTo(widths.unligated, 1);
+  });
+}
+
 test('Aurora Glass aligns shared navigation and archive-job actions', async ({ page, request }) => {
   await selectTheme(request, 'aurora-glass-1');
   await openPage(page, '/recordings/archive/jobs');
@@ -40,6 +58,64 @@ test('Aurora Glass aligns shared navigation and archive-job actions', async ({ p
   expect(layout.navigationCenterDifference, 'Admin badge and burger menu should be vertically centered').toBeLessThanOrEqual(1);
   expect(layout.actionTopDifference, 'Jobs and Cancel should share a top edge').toBeLessThanOrEqual(1);
 });
+
+for (const [theme, background] of [
+  ['matrix-1', /control-primary\.webp/],
+  ['spaceship-blue-light', /linear-gradient\(90deg, rgba\(96, 165, 250, 0\.8\)/],
+]) {
+  test(`Archive progress stays visible and updates the ETA in ${theme}`, async ({ page, request }) => {
+    await selectTheme(request, theme);
+    await page.clock.pauseAt(new Date('2026-10-17T12:01:00Z'));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const samples = [
+      { status: 'running', percent: 0 },
+      { status: 'running', percent: 0.001 },
+      { status: 'running', percent: 25, eta: '30s' },
+      { status: 'running', percent: 50, eta: '20s' },
+      { status: 'success', percent: 100 },
+    ];
+    let polls = 0;
+    await page.route('**/recordings/archive/job/poll?*', route => {
+      const { status, percent, eta } = samples[Math.min(polls++, samples.length - 1)];
+      return route.fulfill({ json: { status, progress: { known_duration: true, percent, eta } } });
+    });
+
+    await openPage(page, '/__test/archive-job');
+    const sweep = page.locator('#progress-indeterminate');
+    const fill = sweep.locator('.progress-bar');
+    const percentage = page.locator('#progress-bar');
+    const meta = page.locator('#progress-meta');
+    await expect(meta).toContainText('Measuring progress');
+    await expect(fill).toBeVisible();
+    await expect(percentage).toBeHidden();
+    await expect(fill).toHaveCSS('background-image', background);
+    await expect(sweep).toHaveCSS('animation-name', 'progress-sweep');
+    if (theme === 'spaceship-blue-light') await expect(fill).toHaveCSS('animation-name', 'progress-scan');
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(sweep).toHaveCSS('animation-name', 'none');
+    await expect(fill).toHaveCSS('animation-name', 'none');
+    await expect(fill).toBeVisible();
+    await page.clock.runFor(1999);
+    expect(polls).toBe(1);
+    await page.clock.runFor(1);
+    await expect(percentage).toBeVisible();
+    await expect(percentage).toHaveCSS('width', '2px');
+    await expect(percentage).toHaveCSS('background-image', background);
+    await expect(sweep).toBeHidden();
+    await expect(meta).not.toContainText('Estimated time remaining');
+
+    await page.clock.runFor(2000);
+    await expect(meta).toContainText('Estimated time remaining: 30s');
+    await page.clock.runFor(2000);
+    await expect(meta).toContainText('Estimated time remaining: 20s');
+    await page.clock.runFor(2000);
+    await expect(page.locator('#job-state')).toHaveText('success');
+    await expect(meta).toContainText('100.0%');
+    await expect(meta).not.toContainText('Estimated time remaining');
+    await expect(sweep).toBeHidden();
+  });
+}
 
 test('Aurora Glass uses updated shared glass on VDR cards', async ({ page, request }) => {
   await selectTheme(request, 'aurora-glass-1');
