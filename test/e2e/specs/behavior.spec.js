@@ -1,4 +1,4 @@
-import { test, expect, themes, newThemes, matrixThemes, goldenOrbitField, selectTheme, openPage, waitForPageResources, screenshot, routeResources, assertWatchLayout, guideURL, prepareGuide, choosePlayingOption, assertGuideLayout } from './fixtures.js';
+import { test, expect, themes, newThemes, matrixThemes, enhancedSelectFields, selectTheme, openPage, waitForPageResources, screenshot, routeResources, assertWatchLayout, guideURL, prepareGuide, choosePlayingOption, assertGuideLayout } from './fixtures.js';
 
 test.beforeEach(async ({ request }) => {
   await selectTheme(request, 'metal-1');
@@ -111,23 +111,29 @@ test('applying and saving a theme uses the real configuration handlers', async (
   const themeSelect = page.locator('select[name="ui_theme"]');
   const selectContainer = themeSelect.locator('..');
   await selectContainer.locator('.custom-select-trigger').click();
-  await selectContainer.locator('.custom-select-dropdown').getByText('Astro Visor 1', { exact: true }).click();
+  await selectContainer.locator('.custom-select-dropdown').getByText('Matrix 1', { exact: true }).click();
   await page.getByRole('button', { name: 'Apply', exact: true }).first().click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'astro-visor-1');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'matrix-1');
+  await waitForPageResources(page);
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'astro-visor-1');
-  await expect(page.locator('select[name="ui_theme"]')).toHaveValue('astro-visor-1');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'matrix-1');
+  await expect(page.locator('select[name="ui_theme"]')).toHaveValue('matrix-1');
+  await waitForPageResources(page);
 });
 
 for (const theme of newThemes) {
   test(`new bundled theme ${theme} loads on Channels`, async ({ page, request }) => {
     await selectTheme(request, theme);
+    const field = enhancedSelectFields.get(theme);
     const [stylesheet] = await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname === `/themes/${theme}/theme.css`),
-      openPage(page, '/channels?day=2026-10-17'),
-      theme === 'golden-orbit-1' && page.waitForEvent('requestfinished', request =>
-        request.resourceType() === 'image' && new URL(request.url()).pathname === goldenOrbitField &&
+      field && page.waitForEvent('requestfinished', request =>
+        request.resourceType() === 'image' && new URL(request.url()).pathname === field &&
         request.existingResponse()?.ok()),
+      theme === 'matrix-1' && page.waitForEvent('requestfinished', request =>
+        request.resourceType() === 'font' && new URL(request.url()).pathname.startsWith('/fonts/sharetechmono/') &&
+        request.existingResponse()?.ok()),
+      openPage(page, '/channels?day=2026-10-17'),
     ]);
     expect(stylesheet.ok()).toBeTruthy();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

@@ -12,12 +12,12 @@ These are always available:
 
 ## Bundled Themes
 
-All 49 themes are embedded by
+All 50 themes are embedded by
 [Chroma UI](https://github.com/githubixx/chroma-ui); an installed `themes/`
 directory is no longer required. VDR keeps its page layouts, domain-specific
 theme adjustments, menu contents, authorization, and configured selection.
-Shared theme assets are served through the application, not downloaded from
-GitHub at runtime. Original Google Fonts imports still need network access.
+Shared theme assets, including fonts, are served through the application.
+Bundled themes no longer request Google Fonts.
 
 An optional `themes/` directory below `--assets-dir` supplies additional themes
 or complete replacements of embedded IDs. Each local directory must contain
@@ -52,6 +52,7 @@ Curated themes currently included:
 - `lighting-1`
 - `luxury-1`
 - `mantle-1`
+- `matrix-1`
 - `metal-1`
 - `noir-observatory-1`
 - `orbital-amber-1`
@@ -79,7 +80,8 @@ Spaceship themes currently included:
 
 The Configurations page theme dropdown shows the display name from each theme's `theme.yaml` (`name:`).
 
-Shared assets use `/ui/css/` and `/ui/js/`. The existing
+Shared assets use `/ui/css/`, `/ui/js/`, and `/ui/fonts/`. Theme stylesheets
+served under `/themes/` load bundled fonts from `/fonts/`. The existing
 `/themes/<id>/theme.css` route remains available with revalidation, and relative
 theme artwork resolves under `/themes/<id>/assets/`. Legacy
 `/static/img/themes/<id>/...` URLs remain supported; application-local files

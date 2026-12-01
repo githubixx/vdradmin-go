@@ -157,9 +157,11 @@ func SetupRoutes(handler *Handler, authCfg *config.AuthConfig, logger *slog.Logg
 	ui := http.StripPrefix("/ui", http.HandlerFunc(handler.serveUI))
 	mux.Handle("GET /ui/css/", ui)
 	mux.Handle("GET /ui/js/", ui)
+	mux.Handle("GET /ui/fonts/", ui)
 	mux.Handle("GET /ui/themes/", chain(ui.ServeHTTP, commonMiddleware...))
 
 	// Theme files
+	mux.Handle("GET /fonts/", chain(handler.serveUI, commonMiddleware...))
 	mux.Handle("GET /themes/", chain(handler.serveUI, commonMiddleware...))
 	mux.Handle("GET /themes/{name}/theme.css", chain(handler.ServeTheme, commonMiddleware...))
 	mux.Handle("GET /themes/{name}/assets/{file...}", chain(handler.serveUI, commonMiddleware...))

@@ -5,7 +5,11 @@ import path from 'node:path';
 const resourceRoot = path.resolve(import.meta.dirname, '../../../.cache/e2e-resources');
 const resources = JSON.parse(await readFile(new URL('../resources.lock.json', import.meta.url), 'utf8'));
 
-export const goldenOrbitField = '/themes/golden-orbit-1/assets/field-recess.webp';
+export const enhancedSelectFields = new Map([
+  ['golden-orbit-1', '/themes/golden-orbit-1/assets/field-recess.webp'],
+  ['matrix-1', '/themes/matrix-1/assets/field-recess.webp'],
+]);
+const replaceableFieldPaths = new Set(enhancedSelectFields.values());
 
 export const screenshotComparisonOptions = Object.freeze({
   'aurora-glass-1-mobile-timers': { maxDiffPixels: 100 },
@@ -33,11 +37,13 @@ export const screenshotComparisonOptions = Object.freeze({
 export const test = base.extend({
   page: async ({ page }, use) => {
     const failures = [];
-    let replacedFieldRequest;
+    const pendingFieldRequests = new Set();
+    const reportPendingFieldRequests = () => {
+      for (const url of pendingFieldRequests) failures.push(`NS_BINDING_ABORTED ${url}`);
+      pendingFieldRequests.clear();
+    };
     page.on('framenavigated', frame => {
-      if (frame !== page.mainFrame() || !replacedFieldRequest) return;
-      failures.push(`NS_BINDING_ABORTED ${replacedFieldRequest}`);
-      replacedFieldRequest = undefined;
+      if (frame === page.mainFrame()) reportPendingFieldRequests();
     });
     page.on('pageerror', error => failures.push(error.message));
     page.on('response', response => {
@@ -46,23 +52,23 @@ export const test = base.extend({
     page.on('requestfailed', request => {
       const error = request.failure()?.errorText;
       if (error === 'NS_BINDING_ABORTED' && request.resourceType() === 'image' &&
-          request.frame() === page.mainFrame() && new URL(request.url()).pathname === goldenOrbitField) {
+          request.frame() === page.mainFrame() && replaceableFieldPaths.has(new URL(request.url()).pathname)) {
         // Firefox can cancel the native select's image before the enhanced select loads it.
-        replacedFieldRequest = request.url();
+        pendingFieldRequests.add(request.url());
       } else if (error !== 'net::ERR_ABORTED') {
         failures.push(`${error} ${request.url()}`);
       }
     });
     page.on('requestfinished', request => {
-      if (request.url() === replacedFieldRequest && request.frame() === page.mainFrame() &&
+      if (pendingFieldRequests.has(request.url()) && request.frame() === page.mainFrame() &&
           request.resourceType() === 'image' && request.existingResponse()?.ok()) {
-        replacedFieldRequest = undefined;
+        pendingFieldRequests.delete(request.url());
       }
     });
     await routeResources(page, failures);
     await page.clock.install({ time: new Date('2026-10-17T12:00:00Z') });
     await use(page);
-    if (replacedFieldRequest) failures.push(`NS_BINDING_ABORTED ${replacedFieldRequest}`);
+    reportPendingFieldRequests();
     expect(failures, 'Browser errors and unavailable resources').toEqual([]);
   },
 });
@@ -99,7 +105,7 @@ const referenceThemes = [
 ];
 
 export const newThemes = [
-  'astro-visor-1', 'glas-2', 'glas-3', 'golden-orbit-1', 'noir-observatory-1',
+  'astro-visor-1', 'glas-2', 'glas-3', 'golden-orbit-1', 'matrix-1', 'noir-observatory-1',
   'orbital-amber-1', 'orbital-amber-2', 'retro-arcade-2', 'retro-telemetry-1', 'tactile-cyan-1',
 ];
 
