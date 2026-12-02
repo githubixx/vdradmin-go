@@ -253,6 +253,48 @@ test('recording filters make real htmx requests and preserve results', async ({ 
   await expect(page.locator('.custom-select-container .custom-select-container')).toHaveCount(0);
 });
 
+test('Episodes sort groups recordings and updates the list after deletion', async ({ page, request }) => {
+  expect((await request.post('/__test/recording-episodes')).ok()).toBeTruthy();
+  await openPage(page, '/recordings');
+  await expect(page.locator('.recording-item')).toHaveCount(5);
+  const sort = page.locator('#sort').locator('..');
+  await sort.locator('.custom-select-trigger').click();
+  await sort.getByRole('option', { name: 'Episodes: Count', exact: true }).click();
+  const group = page.locator('.recording-episode-group');
+  await expect(group.getByRole('heading', { name: 'City Stories', exact: true })).toBeVisible();
+  await expect(group.getByText('2 episodes', { exact: true })).toBeVisible();
+  await expect(page.locator('.recording-item')).toHaveCount(2);
+  await expect(group.getByRole('link', { name: 'Archive', exact: true })).toHaveCount(2);
+  const surfaces = await group.evaluate(element => {
+    const episode = element.querySelector('.recording-item');
+    return {
+      groupBackground: getComputedStyle(element).backgroundImage,
+      episodeBackground: getComputedStyle(episode).backgroundImage,
+      inset: episode.getBoundingClientRect().left - element.getBoundingClientRect().left,
+    };
+  });
+  expect(surfaces.groupBackground).not.toBe('none');
+  expect(surfaces.groupBackground).not.toBe(surfaces.episodeBackground);
+  expect(surfaces.inset).toBeGreaterThan(1);
+
+  await page.getByRole('searchbox', { name: 'Search' }).pressSequentially('Finale');
+  await expect(group.locator('.recording-item')).toHaveCount(1);
+  await expect(group.getByText('2 episodes', { exact: true })).toBeVisible();
+  const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/recordings/refresh');
+  await page.getByRole('button', { name: 'Refresh recordings', exact: true }).click();
+  expect((await refreshed).ok()).toBeTruthy();
+  await expect(group.getByRole('heading', { name: 'City Stories Finale' })).toBeVisible();
+
+  await page.getByRole('searchbox', { name: 'Search' }).press('ControlOrMeta+a');
+  await page.getByRole('searchbox', { name: 'Search' }).press('Backspace');
+  await expect(group.locator('.recording-item')).toHaveCount(2);
+  page.once('dialog', dialog => dialog.accept());
+  await group.locator('.recording-item').filter({ hasText: 'City Stories Finale' })
+    .getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('No episode groups found')).toBeVisible();
+  await expect(page.locator('.recording-item')).toHaveCount(0);
+});
+
 test('htmx fragment selects initialize exactly once', async ({ page }) => {
   await openPage(page, '/recordings');
   await page.evaluate(() => {

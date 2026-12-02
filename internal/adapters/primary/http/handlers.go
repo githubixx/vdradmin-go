@@ -4317,26 +4317,129 @@ func (h *Handler) RecordingList(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	includeSubtitle := isTruthy(r.URL.Query().Get("in_subtitle"))
 	includePath := isTruthy(r.URL.Query().Get("in_path"))
-	recordings = filterRecordings(recordings, q, includeSubtitle, includePath)
 
 	sortBy := r.URL.Query().Get("sort")
 	if sortBy == "" {
 		sortBy = "date"
 	}
-	recordings = h.recordingService.SortRecordings(recordings, sortBy)
 
+	h.renderRecordings(w, r, recordings, sortBy, q, includeSubtitle, includePath)
+}
+
+func (h *Handler) renderRecordings(w http.ResponseWriter, r *http.Request, recordings []domain.Recording, sortBy, q string, includeSubtitle, includePath bool) {
+	episodeSort := isRecordingEpisodeSort(sortBy)
+	var sections []recordingSection
+	if episodeSort {
+		sections = h.recordingEpisodeSections(recordings, sortBy, q, includeSubtitle, includePath)
+	} else if matching := filterRecordings(recordings, q, includeSubtitle, includePath); len(matching) > 0 {
+		sections = []recordingSection{{Recordings: h.recordingService.SortRecordings(matching, sortBy)}}
+	}
 	data := map[string]any{
-		"Recordings": recordings,
-		"Sort":       sortBy,
-		"Query":      q,
-		"InSubtitle": includeSubtitle,
-		"InPath":     includePath,
+		"Sections":    sections,
+		"EpisodeSort": episodeSort,
+		"Sort":        sortBy,
+		"Query":       q,
+		"InSubtitle":  includeSubtitle,
+		"InPath":      includePath,
 	}
 	if role, _ := r.Context().Value("role").(string); role == "admin" {
 		data["ActiveArchiveJobs"] = h.archiveJobs.ActiveJobIDsByRecording()
 	}
 
 	h.renderTemplate(w, r, "recordings.html", data)
+}
+
+type recordingSection struct {
+	folder     string
+	Name       string
+	FirstDate  time.Time
+	Count      int
+	Recordings []domain.Recording
+}
+
+func isRecordingEpisodeSort(sortBy string) bool {
+	switch sortBy {
+	case "episodes_count", "episodes_name", "episodes_name_desc", "episodes_date", "episodes_date_oldest":
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *Handler) recordingEpisodeSections(recordings []domain.Recording, sortBy, q string, includeSubtitle, includePath bool) []recordingSection {
+	groups := make(map[string][]domain.Recording)
+	seen := make(map[string]bool)
+	for _, recording := range recordings {
+		path := recording.DiskPath
+		if path == "" {
+			path = recording.Path
+		}
+		path = filepath.Clean(path)
+		parent := filepath.Dir(path)
+		if filepath.Ext(path) != ".rec" || parent == "." || parent == string(filepath.Separator) || seen[path] {
+			continue
+		}
+		seen[path] = true
+		groups[parent] = append(groups[parent], recording)
+	}
+
+	var sections []recordingSection
+	for parent, episodes := range groups {
+		if len(episodes) < 2 {
+			continue
+		}
+		matching := filterRecordings(episodes, q, includeSubtitle, includePath)
+		if len(matching) == 0 {
+			continue
+		}
+
+		name := filepath.Base(parent)
+		if name == "_" {
+			name = filepath.Base(filepath.Dir(parent))
+		}
+		section := recordingSection{
+			folder:     parent,
+			Name:       strings.ReplaceAll(name, "_", " "),
+			Count:      len(episodes),
+			Recordings: h.recordingService.SortRecordings(matching, "date"),
+		}
+		for _, episode := range episodes {
+			if !episode.Date.IsZero() && (section.FirstDate.IsZero() || episode.Date.Before(section.FirstDate)) {
+				section.FirstDate = episode.Date
+			}
+		}
+		sections = append(sections, section)
+	}
+
+	// Use a stable group order for folders with the same display name.
+	sort.Slice(sections, func(i, j int) bool {
+		a, b := sections[i], sections[j]
+		switch sortBy {
+		case "episodes_count":
+			if a.Count != b.Count {
+				return a.Count > b.Count
+			}
+		case "episodes_name_desc":
+			if a.Name != b.Name {
+				return a.Name > b.Name
+			}
+		case "episodes_date", "episodes_date_oldest":
+			if a.FirstDate.IsZero() != b.FirstDate.IsZero() {
+				return !a.FirstDate.IsZero()
+			}
+			if !a.FirstDate.Equal(b.FirstDate) {
+				if sortBy == "episodes_date_oldest" {
+					return a.FirstDate.Before(b.FirstDate)
+				}
+				return a.FirstDate.After(b.FirstDate)
+			}
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.folder < b.folder
+	})
+	return sections
 }
 
 // RecordingRefresh invalidates the recordings cache and returns a fresh list.
@@ -4381,19 +4484,6 @@ func (h *Handler) RecordingRefresh(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	recordings = filterRecordings(recordings, q, includeSubtitle, includePath)
-	recordings = h.recordingService.SortRecordings(recordings, sortBy)
-
-	data := map[string]any{
-		"Recordings": recordings,
-		"Sort":       sortBy,
-		"Query":      q,
-		"InSubtitle": includeSubtitle,
-		"InPath":     includePath,
-	}
-	if role, _ := r.Context().Value("role").(string); role == "admin" {
-		data["ActiveArchiveJobs"] = h.archiveJobs.ActiveJobIDsByRecording()
-	}
 
 	// For non-HTMX browsers, behave like a standard action.
 	if r.Header.Get("HX-Request") == "" {
@@ -4412,7 +4502,7 @@ func (h *Handler) RecordingRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.renderTemplate(w, r, "recordings.html", data)
+	h.renderRecordings(w, r, recordings, sortBy, q, includeSubtitle, includePath)
 }
 
 func filterRecordings(recordings []domain.Recording, query string, includeSubtitle bool, includePath bool) []domain.Recording {
@@ -4477,6 +4567,10 @@ func (h *Handler) RecordingDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.Header.Get("HX-Request") != "" && isRecordingEpisodeSort(r.URL.Query().Get("sort")) {
+		h.RecordingList(w, r)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }
 

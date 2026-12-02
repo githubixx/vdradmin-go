@@ -405,6 +405,14 @@ For complete documentation on creating custom themes, including:
 
 See `docs/THEMES.md`.
 
+## Sort recordings by episodes
+
+On the **Recordings** page, choose an **Episodes** order under **Sort by**.
+Only folders with at least two sibling `.rec` directories appear. Order them by
+episode count (most first), name (A–Z or Z–A), or the date of the first episode
+(newest or oldest first). Search shows matching episodes without changing the
+folder's total count or first-episode date.
+
 ## Archive recordings
 
 The **Recordings** page (`/recordings`) includes an **Archive** action (admin-only) that remuxes a VDR recording directory (multiple `*.ts` segments) into a single `video.(mkv|mp4)` inside `archive.base_dir`.

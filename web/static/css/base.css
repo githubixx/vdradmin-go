@@ -1125,10 +1125,20 @@ main.page-playing.playing-guide .epg-time time {
     align-items: flex-start;
 }
 
-.recording-list {
+.recording-list,
+.recording-episode-group {
     display: flex;
     flex-direction: column;
     gap: var(--spacing);
+}
+
+.recording-episode-group {
+    --episode-group-tint: color-mix(in srgb, var(--primary-color) 16%, transparent);
+    background: linear-gradient(var(--episode-group-tint), var(--episode-group-tint)),
+        var(--panel-surface, var(--surface-color));
+    border: 1px solid color-mix(in srgb, var(--primary-color) 45%, transparent);
+    border-radius: var(--radius);
+    padding: var(--spacing);
 }
 
 .recording-item {
