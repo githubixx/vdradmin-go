@@ -17,7 +17,7 @@ CHROMA_UI_DIR= bash scripts/test-e2e.sh
 The default fixture builder uses the Chroma revision pinned in `go.mod`, not a
 local checkout. It and UI CI first run the non-publishing standalone dependency
 preflight with workspaces disabled. The current pin is the published Chroma UI
-release `v0.5.0`; a separate Chroma checkout is not required.
+release `v0.6.0`; a separate Chroma checkout is not required.
 
 For coordinated local changes, optionally run:
 
@@ -130,9 +130,10 @@ The v0.5.0 upgrade refreshed references for the Matrix 1 dropdown entry and
 the rendering changes from Chroma's bundled font files. The existing
 per-image tolerances did not change.
 
-The inventory check covers all 50 themes. Matrix 1 and the ten themes added
-in Chroma UI v0.4.1 have Channels smoke tests in both browsers. The Matrix 1
-check also verifies a successful same-origin font request. The reference browser
+The inventory check covers all 51 themes. Winter 1, Matrix 1, and the ten themes
+added in Chroma UI v0.4.1 have Channels smoke tests in both browsers. The Winter 1
+check verifies its bundled desktop artwork loads, and the Matrix 1 check
+verifies a successful same-origin font request. The reference browser
 matrix covers the 19 original non-HUD themes, including `spaceship-2`, plus
 `spaceship-blue-light` as the representative for the 20 color variants.
 These 20 themes cover channels and timers at desktop and mobile widths.

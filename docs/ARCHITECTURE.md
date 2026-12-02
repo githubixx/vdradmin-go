@@ -189,7 +189,7 @@ HTTP → Handler → TimerService → EPGService → VDRClient (interface) → S
 ### Shared UI boundary
 
 [Chroma UI](https://github.com/githubixx/chroma-ui) is a pinned Go module, not
-a separate service or runtime asset download. Its catalog embeds all 50 themes,
+a separate service or runtime asset download. Its catalog embeds all 51 themes,
 runtime artwork, fonts, shared component CSS, navigation templates, and optional
 JavaScript helpers. The infrastructure theme adapter delegates discovery,
 validation, reload, and asset serving to that catalog.

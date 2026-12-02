@@ -12,7 +12,7 @@ These are always available:
 
 ## Bundled Themes
 
-All 50 themes are embedded by
+All 51 themes are embedded by
 [Chroma UI](https://github.com/githubixx/chroma-ui); an installed `themes/`
 directory is no longer required. VDR keeps its page layouts, domain-specific
 theme adjustments, menu contents, authorization, and configured selection.
@@ -64,6 +64,7 @@ Curated themes currently included:
 - `space-night-1`
 - `spaceship-2`
 - `tactile-cyan-1`
+- `winter-1`
 
 Spaceship themes currently included:
 

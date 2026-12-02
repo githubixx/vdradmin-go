@@ -107,6 +107,7 @@ const referenceThemes = [
 export const newThemes = [
   'astro-visor-1', 'glas-2', 'glas-3', 'golden-orbit-1', 'matrix-1', 'noir-observatory-1',
   'orbital-amber-1', 'orbital-amber-2', 'retro-arcade-2', 'retro-telemetry-1', 'tactile-cyan-1',
+  'winter-1',
 ];
 
 export const themes = [...referenceThemes, ...newThemes];
