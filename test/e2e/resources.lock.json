@@ -3,8 +3,8 @@
     "sha256": "b3bdcf5c741897a53648b1207fff0469a0d61901429ba1f6e88f98ebd84e669e",
     "contentType": "text/javascript; charset=utf-8"
   },
-  "https://cdn.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js": {
-    "sha256": "a12e7ee1cd64a69dcdb314157e45dafcba705bfb0b1440b7935cb265d374423e",
+  "https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js": {
+    "sha256": "cfc70cc9e9fc63d071919e087670abc760c8fd1bc889b88588026e4d22193bbe",
     "contentType": "application/javascript; charset=utf-8"
   }
 }

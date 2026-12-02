@@ -152,15 +152,21 @@
                 </div>
                 {{if eq $.Role "admin"}}
                 <div class="recording-actions ui-item-actions">
+                    {{if $.CanPlayRecordings}}
+                        <form method="post" action="/recordings/play">
+                            <button type="submit" class="btn btn-sm btn-secondary" name="recording" value="{{.Path}}">Play</button>
+                        </form>
+                    {{end}}
                     {{$jobID := ""}}
                     {{if $.ActiveArchiveJobs}}
                         {{$jobID = index $.ActiveArchiveJobs .Path}}
                     {{end}}
 
                     {{if $jobID}}
-                        <button class="btn btn-sm btn-danger" disabled title="Archive job is running for this recording">Delete</button>
                         <a class="btn btn-sm btn-secondary" href="/recordings/archive/job?id={{$jobID | urlquery}}">Archiving...</a>
+                        <button class="btn btn-sm btn-danger" disabled title="Archive job is running for this recording">Delete</button>
                     {{else}}
+                        <a class="btn btn-sm btn-secondary" href="/recordings/archive?path={{.Path | urlquery}}">Archive</a>
                         <button
                             hx-delete="/recordings?path={{.Path}}{{if $.EpisodeSort}}&amp;sort={{$.Sort}}&amp;q={{$.Query}}{{if $.InSubtitle}}&amp;in_subtitle=1{{end}}{{if $.InPath}}&amp;in_path=1{{end}}{{end}}"
                             hx-confirm="Are you sure you want to delete this recording?"
@@ -174,8 +180,6 @@
                             class="btn btn-sm btn-danger">
                             Delete
                         </button>
-
-                        <a class="btn btn-sm btn-secondary" href="/recordings/archive?path={{.Path | urlquery}}">Archive</a>
                     {{end}}
                 </div>
                 {{end}}

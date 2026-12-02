@@ -142,6 +142,9 @@ recordings, configuration, the Watch TV shell, and event details. The focused
 grey-light mobile recordings and grey dark/light desktop Watch checks remain
 separate; the cyan HUD guide regressions also remain. This reduces repeated
 layout and screenshot coverage, but does not visually verify every HUD palette.
+The recording playback checks create pairs of MPEG-TS sources with MPEG-2 or
+H.264 video. They start playback through the Recordings UI, read a ranged HLS
+segment, and verify decoded frames before and after forward and backward seeks.
 Interaction tests cover menus, theme options,
 htmx refresh, explicit theme selection, mobile navigation, and native controls.
 The hourly-filter reload check awaits the shared font/image readiness helper

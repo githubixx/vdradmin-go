@@ -309,6 +309,19 @@ func escapeConcatPath(p string) string {
 // The caller is responsible for deleting the file.
 // The dir path must be validated by the caller before calling this function.
 func WriteConcatList(dir string, segments []string) (string, error) {
+	return writeConcatList(dir, segments, nil)
+}
+
+// WriteTimedConcatList writes explicit part durations so FFmpeg can seek
+// directly into the correct part instead of reading earlier parts.
+func WriteTimedConcatList(dir string, segments []string, durations []float64) (string, error) {
+	if len(durations) != len(segments) {
+		return "", errors.New("concat duration count does not match segments")
+	}
+	return writeConcatList(dir, segments, durations)
+}
+
+func writeConcatList(dir string, segments []string, durations []float64) (string, error) {
 	if len(segments) == 0 {
 		return "", errors.New("segments required")
 	}
@@ -324,8 +337,11 @@ func WriteConcatList(dir string, segments []string) (string, error) {
 		return "", fmt.Errorf("create concat list: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	for _, s := range segments {
+	for i, s := range segments {
 		line := fmt.Sprintf("file '%s'\n", escapeConcatPath(s))
+		if durations != nil {
+			line += fmt.Sprintf("duration %.6f\n", durations[i])
+		}
 		if _, err := f.WriteString(line); err != nil {
 			_ = os.Remove(f.Name())
 			return "", fmt.Errorf("write concat list: %w", err)
@@ -740,17 +756,31 @@ func probeRecordingDuration(ctx context.Context, concatList string, segments []s
 		return duration, err
 	}
 	// The concat demuxer can report N/A for MPEG-TS even when each segment has a duration.
-	for i, segment := range segments {
-		if err := ctx.Err(); err != nil {
-			return 0, err
-		}
-		seconds, err := ffprobeDurationSeconds(ctx, segment)
-		if err != nil {
-			return 0, fmt.Errorf("probe segment %d: %w", i+1, err)
-		}
+	durations, err := ProbeSegmentDurations(ctx, segments)
+	if err != nil {
+		return 0, err
+	}
+	for _, seconds := range durations {
 		duration += seconds
 	}
 	return duration, nil
+}
+
+// ProbeSegmentDurations returns one duration per source part, in input order.
+// The caller bounds the probe with a context deadline.
+func ProbeSegmentDurations(ctx context.Context, segments []string) ([]float64, error) {
+	durations := make([]float64, 0, len(segments))
+	for i, segment := range segments {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		seconds, err := ffprobeDurationSeconds(ctx, segment, "-protocol_whitelist", "file")
+		if err != nil {
+			return nil, fmt.Errorf("probe segment %d: %w", i+1, err)
+		}
+		durations = append(durations, seconds)
+	}
+	return durations, nil
 }
 
 type archiveETA struct {

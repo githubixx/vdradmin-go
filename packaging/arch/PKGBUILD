@@ -11,7 +11,7 @@ license=('GPL-3.0-or-later')
 depends=('vdr')
 makedepends=('go' 'make')
 optdepends=(
-  'ffmpeg: archive encoding and HLS proxy streaming'
+  'ffmpeg: recording playback, archive encoding, and HLS proxy streaming'
   'vdr-epgsearch: EPG search integration'
   'vdr-streamdev-server: HLS proxy stream source'
 )

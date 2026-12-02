@@ -151,7 +151,7 @@ func assetDirectories(assetsDir string) (templatesDir, staticDir, themesDir stri
 }
 
 func loadTemplates(templatesDir string) (map[string]*template.Template, error) {
-	pages := []string{"index.html", "epg.html", "playing.html", "watch.html", "timers.html", "timer_edit.html", "recordings.html", "recording_archive.html", "recording_archive_jobs.html", "recording_archive_job.html", "recording_archive_job_status.html", "archive_profiles.html", "ffmpeg_profiles.html", "search.html", "search_results.html", "epgsearch.html", "epgsearch_edit.html", "epgsearch_results.html", "event.html", "channels.html", "configurations.html"}
+	pages := []string{"index.html", "epg.html", "playing.html", "watch.html", "timers.html", "timer_edit.html", "recordings.html", "recording_playback.html", "recording_archive.html", "recording_archive_jobs.html", "recording_archive_job.html", "recording_archive_job_status.html", "archive_profiles.html", "ffmpeg_profiles.html", "search.html", "search_results.html", "epgsearch.html", "epgsearch_edit.html", "epgsearch_results.html", "event.html", "channels.html", "configurations.html"}
 	templates := make(map[string]*template.Template, len(pages))
 	navigationTemplate := filepath.Join(templatesDir, "_nav.html")
 	for _, page := range pages {

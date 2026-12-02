@@ -195,23 +195,29 @@ test('spaceship-grey-light mobile recording actions remain aligned', async ({ pa
   const cards = page.locator('.recording-item');
   await expect(cards).toHaveCount(3);
   for (const card of await cards.all()) {
-    await expect(card.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     await expect(card.getByRole('link', { name: 'Archive', exact: true })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+    await expect(card.locator('.recording-actions .btn')).toHaveText(['Play', 'Archive', 'Delete']);
     const geometry = await card.evaluate(item => {
       const box = item.getBoundingClientRect();
-      const [remove, archive] = Array.from(item.querySelectorAll('.recording-actions .btn'),
+      const [play, archive, remove] = Array.from(item.querySelectorAll('.recording-actions .btn'),
         action => action.getBoundingClientRect());
       return {
-        topOffset: remove.top - archive.top,
-        gap: archive.left - remove.right,
-        leftInset: remove.left - box.left,
-        rightInset: box.right - archive.right,
+        playOffset: play.top - archive.top,
+        topOffset: archive.top - remove.top,
+        playGap: archive.left - play.right,
+        gap: remove.left - archive.right,
+        leftInset: play.left - box.left,
+        rightInset: box.right - remove.right,
       };
     });
+    expect(geometry.playOffset, 'Play must align with Archive').toBeCloseTo(0, 1);
     expect(geometry.topOffset, 'Recording actions must share a top edge').toBeCloseTo(0, 1);
+    expect(geometry.playGap, 'Play and Archive must not overlap').toBeGreaterThanOrEqual(0);
     expect(geometry.gap, 'Recording actions must not overlap').toBeGreaterThanOrEqual(0);
-    expect(geometry.leftInset, 'Delete must remain inside its card').toBeGreaterThanOrEqual(0);
-    expect(geometry.rightInset, 'Archive must remain inside its card').toBeGreaterThanOrEqual(0);
+    expect(geometry.leftInset, 'Play must remain inside its card').toBeGreaterThanOrEqual(0);
+    expect(geometry.rightInset, 'Delete must remain inside its card').toBeGreaterThanOrEqual(0);
   }
   await screenshot(page, 'spaceship-grey-light-mobile-recordings');
 });

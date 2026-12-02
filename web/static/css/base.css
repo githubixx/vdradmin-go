@@ -1173,8 +1173,61 @@ main.page-playing.playing-guide .epg-time time {
 
 .recording-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     align-items: flex-start;
+}
+
+.toolbar.recording-playback-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.recording-playback-details {
+    display: flex;
+    gap: 0.5rem;
+    font-family: var(--font-display, var(--font-sans));
+}
+
+.panel.recording-playback-box {
+    flex: 1 1 0;
+    min-width: 0;
+    align-content: center;
+    padding: 0.25rem 0.625rem;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.recording-playback-time {
+    display: inline-block;
+}
+
+.recording-playback-position {
+    display: block;
+    width: 100%;
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .toolbar.recording-playback-toolbar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panel.recording-playback-box {
+        padding-inline: 0.375rem;
+        font-size: 0.8125rem;
+    }
+}
+
+.recording-playback-video {
+    display: block;
+    width: 100%;
+    max-height: 75vh;
+    background: #000;
 }
 
 .archive-target-label {
