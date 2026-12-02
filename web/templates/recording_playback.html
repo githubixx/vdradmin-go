@@ -1,0 +1,43 @@
+{{define "recording_playback.html"}}
+<!DOCTYPE html>
+<html lang="en" {{if ne .ThemeMode "system"}}data-theme="{{.ThemeMode}}"{{end}} data-theme-default="{{.ThemeDefault}}" data-theme-source="{{.ThemeSource}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VDRAdmin-go - Recording playback</title>
+    <link rel="stylesheet" href="/ui/css/base.css?v=20261017-chroma">
+    <link rel="stylesheet" href="/static/css/base.css?v=20261202-playback-toolbar">
+    {{if and .ThemeMode (ne .ThemeMode "system")}}<link rel="stylesheet" href="/themes/{{.ThemeMode}}/theme.css?v=20260212-Z">{{end}}
+    <link rel="stylesheet" href="/static/css/theme-compat.css?v=20261106-chroma-v0.3.0">
+    <script src="/ui/js/theme.js?v=20261017-chroma" defer></script>
+    <script src="/ui/js/menu.js?v=20261017-chroma" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js" defer></script>
+    <script src="/static/js/recording-playback.js?v=seek-radio" defer></script>
+</head>
+<body>
+    {{template "nav_header" .}}
+    <main class="container">
+        <div class="toolbar recording-playback-toolbar">
+            <div class="recording-playback-heading">
+                <h2>Recording playback</h2>
+                <form id="recording-playback-return" method="post" action="{{.PlaybackURL}}/stop">
+                    <button class="btn btn-sm btn-secondary" type="submit">Back to recordings</button>
+                </form>
+            </div>
+            <div class="recording-playback-details">
+                <p id="recording-playback-status" class="panel recording-playback-box" role="status">Preparing playback…</p>
+                <div id="recording-playback-timeline" class="panel recording-playback-box" hidden>
+                    <label for="recording-playback-position">Recording position</label>
+                    <span id="recording-playback-time" class="recording-playback-time" aria-hidden="true"></span>
+                    <input id="recording-playback-position" class="recording-playback-position"
+                           type="range" min="0" step="1" value="0" disabled>
+                </div>
+            </div>
+        </div>
+        <video id="recording-playback-video" class="recording-playback-video" controls autoplay playsinline
+               aria-label="Recording player" data-playback-url="{{.PlaybackURL}}"></video>
+        <noscript>JavaScript is required for recording playback.</noscript>
+    </main>
+</body>
+</html>
+{{end}}

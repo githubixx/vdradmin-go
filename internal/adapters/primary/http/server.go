@@ -60,6 +60,7 @@ func (s *Server) Start() error {
 // Shutdown gracefully shuts down the server
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.logger.Info("shutting down HTTP server")
+	defer s.handler.ShutdownRecordingPlayback()
 	return s.server.Shutdown(ctx)
 }
 
@@ -76,17 +77,15 @@ func SetupRoutes(handler *Handler, authCfg *config.AuthConfig, logger *slog.Logg
 		return handler
 	}
 
-	// Common middleware for all routes
-	commonMiddleware := []func(http.Handler) http.Handler{
+	baseMiddleware := []func(http.Handler) http.Handler{
 		RecoveryMiddleware(logger),
 		LoggingMiddleware(logger),
 		SecurityHeadersMiddleware(),
-		CompressionMiddleware(),
-		AuthMiddleware(authCfg),
 	}
-
-	// Admin-only middleware
+	commonMiddleware := append(baseMiddleware, CompressionMiddleware(), AuthMiddleware(authCfg))
 	adminMiddleware := append(commonMiddleware, RequireAdminMiddleware())
+	// Serve media byte ranges without gzip changing the response body size.
+	recordingMediaMiddleware := append(baseMiddleware, AuthMiddleware(authCfg), RequireAdminMiddleware())
 
 	// Public routes
 	mux.Handle("GET /", chain(handler.Home, commonMiddleware...))
@@ -115,6 +114,14 @@ func SetupRoutes(handler *Handler, authCfg *config.AuthConfig, logger *slog.Logg
 	mux.Handle("GET /timers", chain(handler.TimerList, commonMiddleware...))
 	mux.Handle("GET /recordings", chain(handler.RecordingList, commonMiddleware...))
 	mux.Handle("POST /recordings/refresh", chain(handler.RecordingRefresh, commonMiddleware...))
+	playbackOrigin := http.NewCrossOriginProtection()
+	mux.Handle("POST /recordings/play", playbackOrigin.Handler(chain(handler.RecordingPlaybackStart, adminMiddleware...)))
+	mux.Handle("POST /recordings/play/{viewer}/stop", playbackOrigin.Handler(chain(handler.RecordingPlaybackStop, adminMiddleware...)))
+	mux.Handle("POST /recordings/play/{viewer}/seek", playbackOrigin.Handler(chain(handler.RecordingPlaybackSeek, adminMiddleware...)))
+	mux.Handle("GET /recordings/play/{viewer}", chain(handler.RecordingPlaybackPage, adminMiddleware...))
+	mux.Handle("GET /recordings/play/{viewer}/status", chain(handler.RecordingPlaybackStatus, adminMiddleware...))
+	mux.Handle("GET /recordings/play/{viewer}/{media}", chain(handler.RecordingPlaybackMedia, recordingMediaMiddleware...))
+	mux.Handle("GET /recordings/play/{viewer}/media/{version}/{media}", chain(handler.RecordingPlaybackMedia, recordingMediaMiddleware...))
 
 	// Archive (admin-only for now)
 	mux.Handle("GET /recordings/archive", chain(handler.RecordingArchivePrepare, adminMiddleware...))

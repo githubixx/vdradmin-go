@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ type fixtureServer struct {
 
 func loadTemplates(dir string) (map[string]*template.Template, error) {
 	// Keep the page set and shared partial identical to cmd/vdradmin-go/main.go.
-	pages := []string{"index.html", "epg.html", "playing.html", "watch.html", "timers.html", "timer_edit.html", "recordings.html", "recording_archive.html", "recording_archive_jobs.html", "recording_archive_job.html", "recording_archive_job_status.html", "archive_profiles.html", "ffmpeg_profiles.html", "search.html", "search_results.html", "epgsearch.html", "epgsearch_edit.html", "epgsearch_results.html", "event.html", "channels.html", "configurations.html"}
+	pages := []string{"index.html", "epg.html", "playing.html", "watch.html", "timers.html", "timer_edit.html", "recordings.html", "recording_playback.html", "recording_archive.html", "recording_archive_jobs.html", "recording_archive_job.html", "recording_archive_job_status.html", "archive_profiles.html", "ffmpeg_profiles.html", "search.html", "search_results.html", "epgsearch.html", "epgsearch_edit.html", "epgsearch_results.html", "event.html", "channels.html", "configurations.html"}
 	templates := make(map[string]*template.Template, len(pages))
 	for _, page := range pages {
 		tmpl, err := httpAdapter.ParsePageTemplates(filepath.Join(dir, "_nav.html"), filepath.Join(dir, page))
@@ -173,6 +174,7 @@ func (f *fixtureServer) defaultConfig() (*config.Config, error) {
 }
 
 func (f *fixtureServer) Close() error {
+	f.ui.ShutdownRecordingPlayback()
 	return errors.Join(f.themes.Close(), os.RemoveAll(f.storage))
 }
 
@@ -281,6 +283,16 @@ func (f *fixtureServer) serveControl(w http.ResponseWriter, r *http.Request) {
 		f.vdr.mu.Unlock()
 		f.recordings.InvalidateCache()
 		f.writeJSON(w, map[string]any{"ok": true})
+	case "/__test/recording-media":
+		if r.Method != http.MethodPost {
+			controlMethodError(w, http.MethodPost)
+			return
+		}
+		if err := f.prepareRecordingMedia(r.Context(), r.URL.Query().Get("video")); err != nil {
+			f.controlError(w, err)
+			return
+		}
+		f.writeJSON(w, map[string]any{"ok": true})
 	case "/__test/guide":
 		if r.Method != http.MethodPost {
 			controlMethodError(w, http.MethodPost)
@@ -315,6 +327,50 @@ func (f *fixtureServer) serveControl(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (f *fixtureServer) prepareRecordingMedia(ctx context.Context, video string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	dir, err := f.vdr.GetRecordingDir(ctx, "Documentaries~The Blue Planet")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	videoArgs := []string{"-c:v", "mpeg2video"}
+	if video == "h264" || video == "h264-seek" {
+		videoArgs = []string{"-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "high",
+			"-g", "25", "-sc_threshold", "0", "-x264-params", "open-gop=0:repeat-headers=1"}
+	}
+	for i, color := range []string{"red", "blue"} {
+		path := filepath.Join(dir, fmt.Sprintf("%05d.ts", i+1))
+		args := []string{"-v", "error", "-y"}
+		duration := "4"
+		if video == "mpeg2-seek" || video == "h264-seek" {
+			duration = []string{"12", "24"}[i]
+		}
+		if video != "radio" {
+			args = append(args, "-f", "lavfi", "-i", "color="+color+":s=160x90:r=25:d="+duration)
+		}
+		args = append(args, "-f", "lavfi", "-i", "sine=frequency=440:duration="+duration)
+		if video == "radio" {
+			args = append(args, "-c:a", "aac", "-mpegts_flags", "+latm")
+		} else {
+			args = append(args, videoArgs...)
+			args = append(args, "-c:a", "mp2")
+			if duration == "24" {
+				args = append(args, "-vf", "drawbox=color=red:t=fill:enable='lt(t,12)'")
+			}
+		}
+		args = append(args, "-f", "mpegts", path)
+		cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("prepare recording segment %d: %w: %s", i+1, err, output)
+		}
+	}
+	return nil
 }
 
 func controlMethodError(w http.ResponseWriter, method string) {

@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/githubixx/vdradmin-go/internal/application/archive"
+	"github.com/githubixx/vdradmin-go/internal/application/playback"
 	"github.com/githubixx/vdradmin-go/internal/application/services"
 	"github.com/githubixx/vdradmin-go/internal/domain"
 	"github.com/githubixx/vdradmin-go/internal/infrastructure/config"
@@ -29,24 +30,25 @@ import (
 
 // Handler handles HTTP requests
 type Handler struct {
-	logger           *slog.Logger
-	templates        *template.Template
-	templateMap      map[string]*template.Template
-	cfg              *config.Config
-	configPath       string
-	vdrClient        ports.VDRClient
-	archiveJobs      *archive.JobManager
-	themeManager     *theme.Manager
-	instanceID       string
-	pid              int
-	nowFunc          func() time.Time
-	epgService       *services.EPGService
-	timerService     *services.TimerService
-	recordingService *services.RecordingService
-	autoTimerService *services.AutoTimerService
-	uiThemeDefault   string
-	hlsProxy         *HLSProxy
-	watchTVChannelMu sync.Mutex
+	logger            *slog.Logger
+	templates         *template.Template
+	templateMap       map[string]*template.Template
+	cfg               *config.Config
+	configPath        string
+	vdrClient         ports.VDRClient
+	archiveJobs       *archive.JobManager
+	recordingPlayback *playback.Manager
+	themeManager      *theme.Manager
+	instanceID        string
+	pid               int
+	nowFunc           func() time.Time
+	epgService        *services.EPGService
+	timerService      *services.TimerService
+	recordingService  *services.RecordingService
+	autoTimerService  *services.AutoTimerService
+	uiThemeDefault    string
+	hlsProxy          *HLSProxy
+	watchTVChannelMu  sync.Mutex
 }
 
 func (h *Handler) now() time.Time {
@@ -70,21 +72,22 @@ func NewHandler(
 	autoTimerService *services.AutoTimerService,
 ) *Handler {
 	return &Handler{
-		logger:           logger,
-		templates:        templates,
-		templateMap:      make(map[string]*template.Template),
-		cfg:              nil,
-		configPath:       "",
-		vdrClient:        nil,
-		archiveJobs:      archive.NewJobManager(),
-		instanceID:       fmt.Sprintf("%d", time.Now().UnixNano()),
-		pid:              os.Getpid(),
-		nowFunc:          time.Now,
-		epgService:       epgService,
-		timerService:     timerService,
-		recordingService: recordingService,
-		autoTimerService: autoTimerService,
-		uiThemeDefault:   "system",
+		logger:            logger,
+		templates:         templates,
+		templateMap:       make(map[string]*template.Template),
+		cfg:               nil,
+		configPath:        "",
+		vdrClient:         nil,
+		archiveJobs:       archive.NewJobManager(),
+		recordingPlayback: playback.NewManager(logger),
+		instanceID:        fmt.Sprintf("%d", time.Now().UnixNano()),
+		pid:               os.Getpid(),
+		nowFunc:           time.Now,
+		epgService:        epgService,
+		timerService:      timerService,
+		recordingService:  recordingService,
+		autoTimerService:  autoTimerService,
+		uiThemeDefault:    "system",
 	}
 }
 
@@ -4344,6 +4347,7 @@ func (h *Handler) renderRecordings(w http.ResponseWriter, r *http.Request, recor
 	}
 	if role, _ := r.Context().Value("role").(string); role == "admin" {
 		data["ActiveArchiveJobs"] = h.archiveJobs.ActiveJobIDsByRecording()
+		data["CanPlayRecordings"] = h.recordingPlayback != nil && h.cfg != nil && strings.TrimSpace(h.cfg.VDR.VideoDir) != ""
 	}
 
 	h.renderTemplate(w, r, "recordings.html", data)

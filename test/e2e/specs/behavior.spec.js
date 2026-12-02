@@ -257,6 +257,268 @@ test('recording filters make real htmx requests and preserve results', async ({ 
   await expect(page.locator('.custom-select-container .custom-select-container')).toHaveCount(0);
 });
 
+for (const codec of ['mpeg2', 'h264']) {
+  test(`recording Play decodes and seeks across two ${codec} VDR segments`, async ({ page, request }) => {
+    await assertRecordingPlayback(page, request, codec);
+  });
+}
+
+async function assertRecordingPlayback(page, request, codec) {
+  const prepared = await request.post(`/__test/recording-media?video=${codec}`);
+  expect(prepared.ok(), await prepared.text()).toBeTruthy();
+  await openPage(page, '/recordings');
+  const recording = page.locator('.recording-item').filter({ hasText: 'The Blue Planet' });
+  await recording.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page).toHaveURL(/\/recordings\/play\/[^/]+$/);
+  const video = page.locator('#recording-playback-video');
+  if (codec === 'mpeg2') {
+    await expect(page.getByRole('status')).toContainText('Use Recording position');
+    await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
+  }
+  await expect(page.getByRole('status')).toContainText('seek through the full recording', { timeout: 15_000 });
+  await expect.poll(() => video.evaluate(element => element.duration)).toBeCloseTo(8, 0);
+  const range = await request.get(`${page.url()}/segment-000000.ts`, {
+    headers: { Range: 'bytes=0-187', 'Accept-Encoding': 'gzip' },
+  });
+  expect(range.status()).toBe(206);
+  expect(range.headers()['content-type']).toBe('video/mp2t');
+  const packet = await range.body();
+  expect(packet).toHaveLength(188);
+  expect(packet[0]).toBe(0x47);
+  await video.evaluate(async element => {
+    element.muted = true;
+    await element.play();
+  });
+  await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0.25);
+  await video.evaluate(element => {
+    element.pause();
+    element.currentTime = 1;
+  });
+  const dominantColor = () => video.evaluate(element => {
+    if (element.seeking || element.readyState < 2) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(element, 0, 0, 1, 1);
+    const [red, , blue] = ctx.getImageData(0, 0, 1, 1).data;
+    return red > blue ? 'red' : 'blue';
+  });
+  await expect.poll(dominantColor).toBe('red');
+  await video.evaluate(element => { element.currentTime = 6; });
+  await expect.poll(dominantColor).toBe('blue');
+  await video.evaluate(element => { element.currentTime = 1; });
+  await expect.poll(dominantColor).toBe('red');
+  await waitForPageResources(page);
+  const statusURL = `${page.url()}/status`;
+  await page.getByRole('button', { name: 'Back to recordings', exact: true }).click();
+  await expect(page).toHaveURL(/\/recordings$/);
+  expect((await request.get(statusURL)).status()).toBe(404);
+  await waitForPageResources(page);
+}
+
+test('recording Play jumps into unprepared MPEG-2 without encoding the intervening video', async ({ page, request }) => {
+  const prepared = await request.post('/__test/recording-media?video=mpeg2-seek');
+  expect(prepared.ok(), await prepared.text()).toBeTruthy();
+  await openPage(page, '/recordings');
+  await page.locator('.recording-item').filter({ hasText: 'The Blue Planet' })
+    .getByRole('button', { name: 'Play', exact: true }).click();
+  const video = page.getByLabel('Recording player');
+  const timeline = page.getByRole('slider', { name: 'Recording position' });
+  await expect(timeline).toBeEnabled();
+  await expect(timeline).toHaveAttribute('max', /^(35|36)$/);
+  await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
+  await video.evaluate(element => { element.muted = true; element.pause(); });
+  expect(await video.evaluate(element => element.seekable.end(0))).toBeLessThan(26);
+  const response = page.waitForResponse(response => response.url().endsWith('/seek'));
+  await timeline.fill('26');
+  expect((await response).status()).toBe(204);
+  await expect(timeline).toHaveAttribute('aria-valuetext', '0:26 / 0:36');
+  await expect.poll(() => recordingFrameColor(video), { timeout: 10_000 }).toBe('blue');
+  const base = page.url();
+  const status = await (await request.get(`${base}/status`)).json();
+  expect(status.offset).toBe(26);
+  expect(status.version).toBeTruthy();
+  expect((await request.get(`${base}/index.m3u8`)).status()).toBe(404);
+  await waitForPageResources(page);
+  await page.getByRole('button', { name: 'Back to recordings', exact: true }).click();
+  await expect(page).toHaveURL(/\/recordings$/);
+  expect((await request.get(`${base}/media/${status.version}/index.m3u8`)).status()).toBe(404);
+  await waitForPageResources(page);
+});
+
+test('recording Play seeks across copied H.264 recording parts', async ({ page, request }) => {
+  const prepared = await request.post('/__test/recording-media?video=h264-seek');
+  expect(prepared.ok(), await prepared.text()).toBeTruthy();
+  await openPage(page, '/recordings');
+  await page.locator('.recording-item').filter({ hasText: 'The Blue Planet' })
+    .getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('seek through the full recording');
+  await waitForPageResources(page);
+  const base = page.url();
+  // The small fixture remuxes fully before the first poll. Open a copy
+  // starting in the second part, then jump back to media outside that stream.
+  const initialSeek = await request.post(`${base}/seek`, { form: { position: '26.4' } });
+  expect(initialSeek.status()).toBe(204);
+  await page.reload();
+  const video = page.getByLabel('Recording player');
+  const timeline = page.getByRole('slider', { name: 'Recording position' });
+  await expect(timeline).toBeEnabled();
+  await expect.poll(() => recordingFrameColor(video)).toBe('blue');
+  const first = await (await request.get(`${base}/status`)).json();
+  expect(first.offset).toBeGreaterThan(24);
+  expect(first.offset).toBeLessThan(29);
+  expect(first.offset).not.toBe(26.4);
+  const seekBack = page.waitForResponse(response => response.url().endsWith('/seek'));
+  await timeline.fill('1');
+  expect((await seekBack).status()).toBe(204);
+  await expect.poll(() => recordingFrameColor(video)).toBe('red');
+  expect((await request.get(`${base}/media/${first.version}/index.m3u8`)).status()).toBe(404);
+  await waitForPageResources(page);
+  await page.getByRole('button', { name: 'Back to recordings', exact: true }).click();
+  await waitForPageResources(page);
+});
+
+function recordingFrameColor(video) {
+  return video.evaluate(element => {
+    if (element.seeking || element.readyState < 2) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(element, 0, 0, 1, 1);
+    const [red, , blue] = ctx.getImageData(0, 0, 1, 1).data;
+    return blue > red ? 'blue' : 'red';
+  });
+}
+
+test('recording Play plays and seeks in an AAC-LATM radio recording', async ({ page, request }) => {
+  // The headless Firefox container has no audio sink for unmuted autoplay.
+  await page.addInitScript(() => {
+    document.addEventListener('loadstart', ({ target }) => {
+      if (target instanceof HTMLAudioElement) target.muted = true;
+    }, true);
+  });
+  const prepared = await request.post('/__test/recording-media?video=radio');
+  expect(prepared.ok(), await prepared.text()).toBeTruthy();
+  await openPage(page, '/recordings');
+  await page.locator('.recording-item').filter({ hasText: 'The Blue Planet' })
+    .getByRole('button', { name: 'Play', exact: true }).click();
+  const timeline = page.getByRole('slider', { name: 'Recording position' });
+  await expect(timeline).toBeEnabled();
+  const player = page.getByLabel('Recording player');
+  const base = page.url();
+  const playlist = await request.get(`${base}/index.m3u8`);
+  expect(playlist.ok()).toBeTruthy();
+  expect(await playlist.text()).toContain('segment-000001.ts');
+  await expect.poll(() => player.evaluate(element => element.duration)).toBeCloseTo(8, 0);
+  await player.evaluate(element => { element.muted = true; element.pause(); });
+  await timeline.fill('6');
+  await expect.poll(() => player.evaluate(element => !element.seeking && element.currentTime >= 6)).toBeTruthy();
+  expect(await player.evaluate(element => element.tagName)).toBe('AUDIO');
+  await waitForPageResources(page);
+
+  // The short fixture converts before the first poll. Open a stream from
+  // the second part so the slider must request an unprepared earlier section.
+  const jump = await request.post(`${base}/seek`, { form: { position: '5' } });
+  expect(jump.status()).toBe(204);
+  await page.reload();
+  await expect(timeline).toBeEnabled();
+  await expect.poll(() => player.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
+  const first = await (await request.get(`${base}/status`)).json();
+  expect(first).toMatchObject({ offset: 5, audioOnly: true });
+  const seekBack = page.waitForResponse(response => response.url().endsWith('/seek'));
+  await timeline.fill('1');
+  expect((await seekBack).status()).toBe(204);
+  await expect(timeline).toBeEnabled();
+  await expect.poll(() => player.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
+  const second = await (await request.get(`${base}/status`)).json();
+  expect(second).toMatchObject({ offset: 1, audioOnly: true });
+  expect(second.duration).toBe(first.duration);
+  expect(second.duration).toBeCloseTo(8, 0);
+  expect(second.version).not.toBe(first.version);
+  expect((await request.get(`${base}/media/${first.version}/index.m3u8`)).status()).toBe(404);
+  expect(await player.evaluate(element => element.tagName)).toBe('AUDIO');
+  await player.evaluate(element => { element.muted = true; return element.play(); });
+  await expect(timeline).toHaveAttribute('aria-valuetext',
+    new RegExp(`^0:0[2-8] / 0:0${Math.floor(second.duration)}$`));
+  await waitForPageResources(page);
+  await page.getByRole('button', { name: 'Back to recordings', exact: true }).click();
+  await waitForPageResources(page);
+});
+
+test('recording toolbar fits two equal themed panels on desktop and mobile', async ({ page, request }) => {
+  await selectTheme(request, 'winter-1');
+  const prepared = await request.post('/__test/recording-media?video=mpeg2-seek');
+  expect(prepared.ok(), await prepared.text()).toBeTruthy();
+  await openPage(page, '/recordings');
+  await page.locator('.recording-item').filter({ hasText: 'The Blue Planet' })
+    .getByRole('button', { name: 'Play', exact: true }).click();
+  const toolbar = page.locator('main .toolbar');
+  const status = toolbar.getByRole('status');
+  const slider = toolbar.getByRole('slider', { name: 'Recording position' });
+  await expect(slider).toBeEnabled();
+  await waitForPageResources(page);
+  const surface = await toolbar.evaluate(element => getComputedStyle(element).backgroundImage);
+  expect(surface).not.toBe('none');
+  const timeline = toolbar.locator('#recording-playback-timeline');
+  for (const panel of [status, timeline]) {
+    await expect(panel).toHaveCSS('background-image', surface);
+    await expect(panel).toHaveCSS('font-family', /^Georgia,/);
+  }
+
+  const checkPanels = async () => {
+    const [bar, left, right] = await Promise.all([toolbar.boundingBox(), status.boundingBox(), timeline.boundingBox()]);
+    expect(Math.abs(left.width - right.width)).toBeLessThan(1);
+    expect(Math.abs(left.height - right.height)).toBeLessThan(1);
+    expect(left.y).toBeCloseTo(right.y);
+    expect(left.x).toBeGreaterThan(bar.x);
+    expect(right.x + right.width).toBeLessThan(bar.x + bar.width);
+    expect(left.y + left.height).toBeLessThan(bar.y + bar.height);
+    for (const panel of [status, timeline]) {
+      expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+    }
+    return { bar, left };
+  };
+  const { bar, left } = await checkPanels();
+  const heading = await toolbar.locator('.recording-playback-heading').boundingBox();
+  expect(left.x).toBeGreaterThan(heading.x + heading.width);
+  expect(bar.height).toBeLessThanOrEqual(heading.height + 40);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  const mobile = await checkPanels();
+  const mobileHeading = await toolbar.locator('.recording-playback-heading').boundingBox();
+  expect(mobile.left.y).toBeGreaterThan(mobileHeading.y + mobileHeading.height);
+  expect(mobile.left.height).toBeLessThanOrEqual(80);
+  await waitForPageResources(page);
+  await page.getByRole('button', { name: 'Back to recordings', exact: true }).click();
+  await waitForPageResources(page);
+});
+
+test.describe('recording navigation with browser authentication', () => {
+  // Unload requests can outlive Playwright's injected per-page Authorization header.
+  test.use({ extraHTTPHeaders: {} });
+
+  test('browser back releases a recording that is still preparing', async ({ page, request, context }) => {
+    const authPage = await context.newPage();
+    const challenge = await authPage.goto('/recordings/play/unknown-viewer/status');
+    expect(challenge?.status()).toBe(404);
+    await authPage.close();
+    const prepared = await request.post('/__test/recording-media');
+    expect(prepared.ok(), await prepared.text()).toBeTruthy();
+    await openPage(page, '/recordings');
+    const recording = page.locator('.recording-item').filter({ hasText: 'The Blue Planet' });
+    await recording.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page).toHaveURL(/\/recordings\/play\/[^/]+$/);
+    await expect(page.getByRole('status')).toHaveText('Preparing playback…');
+    await waitForPageResources(page);
+    const statusURL = `${page.url()}/status`;
+    expect((await request.get(statusURL)).status()).toBe(200);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/recordings$/);
+    await expect.poll(async () => (await request.get(statusURL)).status()).toBe(404);
+    await waitForPageResources(page);
+  });
+});
+
 test('Episodes sort groups recordings and updates the list after deletion', async ({ page, request }) => {
   expect((await request.post('/__test/recording-episodes')).ok()).toBeTruthy();
   await openPage(page, '/recordings');
@@ -268,6 +530,7 @@ test('Episodes sort groups recordings and updates the list after deletion', asyn
   await expect(group.getByRole('heading', { name: 'City Stories', exact: true })).toBeVisible();
   await expect(group.getByText('2 episodes', { exact: true })).toBeVisible();
   await expect(page.locator('.recording-item')).toHaveCount(2);
+  await expect(group.getByRole('button', { name: 'Play', exact: true })).toHaveCount(2);
   await expect(group.getByRole('link', { name: 'Archive', exact: true })).toHaveCount(2);
   const surfaces = await group.evaluate(element => {
     const episode = element.querySelector('.recording-item');
