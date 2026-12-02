@@ -24,6 +24,7 @@ import (
 	httpAdapter "github.com/githubixx/vdradmin-go/internal/adapters/primary/http"
 	"github.com/githubixx/vdradmin-go/internal/application/archive"
 	"github.com/githubixx/vdradmin-go/internal/application/services"
+	"github.com/githubixx/vdradmin-go/internal/domain"
 	"github.com/githubixx/vdradmin-go/internal/infrastructure/config"
 	"github.com/githubixx/vdradmin-go/internal/infrastructure/theme"
 )
@@ -267,6 +268,19 @@ func (f *fixtureServer) serveControl(w http.ResponseWriter, r *http.Request) {
 		f.epg.InvalidateAllCaches()
 		f.recordings.InvalidateCache()
 		f.writeJSON(w, f.metadata())
+	case "/__test/recording-episodes":
+		if r.Method != http.MethodPost {
+			controlMethodError(w, http.MethodPost)
+			return
+		}
+		f.vdr.mu.Lock()
+		f.vdr.recordings = append(f.vdr.recordings,
+			domain.Recording{Path: "City_Stories/2025-11-12.00.53.39-0.rec", Title: "City Stories Pilot"},
+			domain.Recording{Path: "City_Stories/2025-11-19.00.53.39-0.rec", Title: "City Stories Finale"},
+		)
+		f.vdr.mu.Unlock()
+		f.recordings.InvalidateCache()
+		f.writeJSON(w, map[string]any{"ok": true})
 	case "/__test/guide":
 		if r.Method != http.MethodPost {
 			controlMethodError(w, http.MethodPost)
