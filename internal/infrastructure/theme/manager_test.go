@@ -66,7 +66,7 @@ func request(handler http.Handler, method, path string) *httptest.ResponseRecord
 	return w
 }
 
-const bundledThemeCount = 50
+const bundledThemeCount = 51
 
 func TestEmbeddedAndLocalMerge(t *testing.T) {
 	dir := testDirectory(t)

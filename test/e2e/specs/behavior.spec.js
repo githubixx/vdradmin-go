@@ -173,6 +173,7 @@ test('theme options and enhanced selects are available', async ({ page }) => {
   expect(options).toEqual(['system', ...themes].sort());
   await expect(themeSelect.locator('option[value="leather-style-black-1"]')).toHaveText('Leather Style Black 1');
   await expect(themeSelect.locator('option[value="leather-style-red-1"]')).toHaveText('Leather Style Red 1');
+  await expect(themeSelect.locator('option[value="winter-1"]')).toHaveText('Winter 1');
   await expect(themeSelect).toHaveValue('metal-1');
   const trigger = themeSelect.locator('..').locator('.custom-select-trigger');
   await trigger.click();
@@ -208,6 +209,9 @@ for (const theme of newThemes) {
         request.existingResponse()?.ok()),
       theme === 'matrix-1' && page.waitForEvent('requestfinished', request =>
         request.resourceType() === 'font' && new URL(request.url()).pathname.startsWith('/fonts/sharetechmono/') &&
+        request.existingResponse()?.ok()),
+      theme === 'winter-1' && page.waitForEvent('requestfinished', request =>
+        request.resourceType() === 'image' && new URL(request.url()).pathname === '/themes/winter-1/assets/night-desktop.webp' &&
         request.existingResponse()?.ok()),
       openPage(page, '/channels?day=2026-10-17'),
     ]);
