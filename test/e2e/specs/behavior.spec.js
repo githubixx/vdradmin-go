@@ -21,13 +21,14 @@ test('menu preserves navigation, active link, Escape focus and outside click', a
   await expect(page.getByRole('link', { name: 'Jobs', exact: true })).not.toBeVisible();
 });
 
-for (const theme of ['spaceship-2', 'retro-arcade-2']) {
+for (const theme of ['spaceship-2', ...newThemes]) {
   test(`Configurations menu label renders separate letters in ${theme}`, async ({ page, request }) => {
     await selectTheme(request, theme);
     await openPage(page, '/channels?day=2026-10-17');
     await page.getByLabel('Menu', { exact: true }).click();
     const link = page.getByRole('link', { name: 'Configurations', exact: true });
     await expect(link).toBeVisible();
+    await waitForPageResources(page);
     const widths = await link.evaluate(element => {
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -171,6 +172,8 @@ test('theme options and enhanced selects are available', async ({ page }) => {
   const themeSelect = page.locator('select[name="ui_theme"]');
   const options = await themeSelect.locator('option').evaluateAll(options => options.map(option => option.value).sort());
   expect(options).toEqual(['system', ...themes].sort());
+  await expect(themeSelect.locator('option[value="hacker-1"]')).toHaveText('Hacker 1');
+  await expect(themeSelect.locator('option[value="rsi-megademo-1"]')).toHaveText('RSI Megademo 1');
   await expect(themeSelect.locator('option[value="leather-style-black-1"]')).toHaveText('Leather Style Black 1');
   await expect(themeSelect.locator('option[value="leather-style-red-1"]')).toHaveText('Leather Style Red 1');
   await expect(themeSelect.locator('option[value="winter-1"]')).toHaveText('Winter 1');
@@ -198,10 +201,17 @@ test('applying and saving a theme uses the real configuration handlers', async (
   await waitForPageResources(page);
 });
 
+const themeArtwork = new Map([
+  ['hacker-1', 'server-room-desktop.webp'],
+  ['rsi-megademo-1', 'loader.webp'],
+  ['winter-1', 'night-desktop.webp'],
+]);
+
 for (const theme of newThemes) {
   test(`new bundled theme ${theme} loads on Channels`, async ({ page, request }) => {
     await selectTheme(request, theme);
     const field = enhancedSelectFields.get(theme);
+    const artwork = themeArtwork.get(theme);
     const [stylesheet] = await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname === `/themes/${theme}/theme.css`),
       field && page.waitForEvent('requestfinished', request =>
@@ -210,8 +220,8 @@ for (const theme of newThemes) {
       theme === 'matrix-1' && page.waitForEvent('requestfinished', request =>
         request.resourceType() === 'font' && new URL(request.url()).pathname.startsWith('/fonts/sharetechmono/') &&
         request.existingResponse()?.ok()),
-      theme === 'winter-1' && page.waitForEvent('requestfinished', request =>
-        request.resourceType() === 'image' && new URL(request.url()).pathname === '/themes/winter-1/assets/night-desktop.webp' &&
+      artwork && page.waitForEvent('requestfinished', request =>
+        request.resourceType() === 'image' && new URL(request.url()).pathname === `/themes/${theme}/assets/${artwork}` &&
         request.existingResponse()?.ok()),
       openPage(page, '/channels?day=2026-10-17'),
     ]);
