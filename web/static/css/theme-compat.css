@@ -90,8 +90,8 @@
     content: none;
 }
 
-/* Share Tech Mono's fi ligature renders as a dot in Retro Arcade 2 menu labels. */
-:root:where([data-theme-source="bundled"])[data-theme="retro-arcade-2"] .nav-burger-menu a {
+/* Share Tech Mono's fi ligature can obscure letters in menu labels. */
+:root:where([data-theme-source="bundled"]) .nav-burger-menu a {
     font-variant-ligatures: no-common-ligatures;
 }
 

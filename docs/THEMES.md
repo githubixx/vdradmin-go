@@ -12,7 +12,7 @@ These are always available:
 
 ## Bundled Themes
 
-All 51 themes are embedded by
+All 53 themes are embedded by
 [Chroma UI](https://github.com/githubixx/chroma-ui); an installed `themes/`
 directory is no longer required. VDR keeps its page layouts, domain-specific
 theme adjustments, menu contents, authorization, and configured selection.
@@ -47,6 +47,7 @@ Curated themes currently included:
 - `gold-1`
 - `golden-moon`
 - `golden-orbit-1`
+- `hacker-1`
 - `leather-style-black-1`
 - `leather-style-red-1`
 - `lighting-1`
@@ -60,6 +61,7 @@ Curated themes currently included:
 - `retro-arcade`
 - `retro-arcade-2`
 - `retro-telemetry-1`
+- `rsi-megademo-1`
 - `solar-system-1`
 - `space-night-1`
 - `spaceship-2`
@@ -96,8 +98,9 @@ rules apply only when `data-theme-source="bundled"` is rendered; complete local
 replacements with the same ID retain control of their theme styling.
 For Tactile Cyan 1 and Glas 3, VDR keeps the background fixed to the viewport
 and uses smaller corners on the Wanted Channels lists so the rows remain readable.
-Retro Arcade 2 menu links disable common ligatures so the bundled Share Tech
-Mono font displays both letters in `fi` rather than a dot.
+Burger-menu links in every bundled theme disable common ligatures so fonts
+such as Share Tech Mono render both letters in `Configurations`. Custom
+themes retain control of their menu typography.
 Generic items follow Chroma UI's
 [item state color contract](https://github.com/githubixx/chroma-ui#item-state-color-contract):
 active borders are green, warnings yellow/orange, and errors red. Default

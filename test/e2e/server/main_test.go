@@ -175,8 +175,8 @@ func TestEmbeddedThemesWithoutThemeDirectory(t *testing.T) {
 		}
 	})
 	ids := f.themes.GetAvailableThemes()
-	if len(ids) != 51 {
-		t.Fatalf("embedded theme count = %d, want 51", len(ids))
+	if len(ids) != 53 {
+		t.Fatalf("embedded theme count = %d, want 53", len(ids))
 	}
 	for _, id := range ids {
 		requireStatus(t, request(f, "GET", "/themes/"+id+"/theme.css", "admin", "", ""), http.StatusOK)
