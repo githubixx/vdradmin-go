@@ -38,6 +38,8 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     const failures = [];
     const pendingFieldRequests = new Set();
+    const canceledPlaybackPolls = new Set();
+    const confirmedPlaybackStops = new Set();
     const reportPendingFieldRequests = () => {
       for (const url of pendingFieldRequests) failures.push(`NS_BINDING_ABORTED ${url}`);
       pendingFieldRequests.clear();
@@ -48,6 +50,11 @@ export const test = base.extend({
     page.on('pageerror', error => failures.push(error.message));
     page.on('response', response => {
       if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`);
+      const request = response.request();
+      if (response.status() === 303 && request.method() === 'POST' && request.isNavigationRequest() &&
+          request.frame() === page.mainFrame() && /^\/recordings\/play\/[^/]+\/stop$/.test(new URL(response.url()).pathname)) {
+        confirmedPlaybackStops.add(response.url().replace(/\/stop$/, '/status'));
+      }
     });
     page.on('requestfailed', request => {
       const error = request.failure()?.errorText;
@@ -55,11 +62,18 @@ export const test = base.extend({
           request.frame() === page.mainFrame() && replaceableFieldPaths.has(new URL(request.url()).pathname)) {
         // Firefox can cancel the native select's image before the enhanced select loads it.
         pendingFieldRequests.add(request.url());
+      } else if (error === 'NS_BINDING_ABORTED' && request.resourceType() === 'fetch' &&
+          request.method() === 'GET' && request.frame() === page.mainFrame() &&
+          request.url() === `${page.url()}/status` && /^\/recordings\/play\/[^/]+\/status$/.test(new URL(request.url()).pathname) &&
+          !canceledPlaybackPolls.has(request.url())) {
+        // Leaving via Back to recordings aborts any in-flight status poll before submitting the stop form.
+        canceledPlaybackPolls.add(request.url());
       } else if (error !== 'net::ERR_ABORTED') {
         failures.push(`${error} ${request.url()}`);
       }
     });
     page.on('requestfinished', request => {
+      if (canceledPlaybackPolls.delete(request.url())) failures.push(`NS_BINDING_ABORTED ${request.url()}`);
       if (pendingFieldRequests.has(request.url()) && request.frame() === page.mainFrame() &&
           request.resourceType() === 'image' && request.existingResponse()?.ok()) {
         pendingFieldRequests.delete(request.url());
@@ -69,6 +83,9 @@ export const test = base.extend({
     await page.clock.install({ time: new Date('2026-10-17T12:00:00Z') });
     await use(page);
     reportPendingFieldRequests();
+    for (const url of canceledPlaybackPolls) {
+      if (!confirmedPlaybackStops.has(url)) failures.push(`NS_BINDING_ABORTED ${url}`);
+    }
     expect(failures, 'Browser errors and unavailable resources').toEqual([]);
   },
 });

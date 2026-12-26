@@ -6,12 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VDRAdmin-go - Timers</title>
     <link rel="stylesheet" href="/ui/css/base.css?v=20261017-chroma">
-    <link rel="stylesheet" href="/static/css/base.css?v=20261017-chroma">
+    <link rel="stylesheet" href="/static/css/base.css?v=20261217-timer-zoom-5">
     {{if and .ThemeMode (ne .ThemeMode "system")}}<link rel="stylesheet" href="/themes/{{.ThemeMode}}/theme.css?v=20260212-AE">{{end}}
     <link rel="stylesheet" href="/static/css/theme-compat.css?v=20261106-chroma-v0.3.0">
     <script src="/ui/js/theme.js?v=20261017-chroma" defer></script>
     <script src="/ui/js/menu.js?v=20261017-chroma" defer></script>
     <script src="/ui/js/select.js?v=20261017-chroma" defer></script>
+    <script src="/static/js/timers.js?v=20261217-timer-zoom-6" defer></script>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
 </head>
 <body>
@@ -26,7 +27,7 @@
         {{end}}
 
         {{if .TimelineDays}}
-        <div class="toolbar">
+        <div class="toolbar" id="timer-timeline-panel">
             <form action="/timers" method="get" class="nav-channel-form" style="justify-content: space-between; flex-wrap: wrap;">
                 <div class="nav-select">
                     <select id="day" name="day" onchange="this.form.submit()">
@@ -35,9 +36,15 @@
                         {{end}}
                     </select>
                 </div>
+                {{if .TimelineRows}}
+                <button type="button" class="btn btn-sm btn-secondary" id="timer-zoom-toggle" aria-expanded="false" aria-controls="timer-zoom" hidden>Zoom</button>
+                {{end}}
             </form>
 
-            <div class="timer-timeline">
+            <div class="timer-timeline" id="timer-overview">
+                {{if .TimelineRows}}
+                <div class="timer-overview-hit-area" aria-hidden="true"></div>
+                {{end}}
                 <div></div>
                 <div class="timeline-hours">
                     {{range .TimelineHours}}
@@ -49,13 +56,27 @@
                 <div class="timeline-channel">{{.ChannelName}}</div>
                 <div class="timeline-track">
                     {{range .Blocks}}
-                    <div class="timeline-block {{.Class}}" data-left-pct="{{printf "%.4f" .LeftPct}}" data-width-pct="{{printf "%.4f" .WidthPct}}" title="{{.StartLabel}}-{{.StopLabel}} {{.Title}}">
+                    <div class="timeline-block {{.Class}}" data-left-pct="{{printf "%.4f" .LeftPct}}" data-width-pct="{{printf "%.4f" .WidthPct}}" data-start-minute="{{.StartMinute}}" data-stop-minute="{{.StopMinute}}" data-time-label="{{.OccurrenceLabel}}" title="{{.StartLabel}}-{{.StopLabel}} {{.Title}}">
                         <span class="timeline-block-text">{{.Title}}</span>
                     </div>
                     {{end}}
                 </div>
                 {{end}}
+                {{if .TimelineRows}}
+                <div class="timer-lens" role="slider" aria-label="Zoom window" aria-valuemin="0" aria-controls="timer-zoom" tabindex="0" hidden></div>
+                {{end}}
             </div>
+
+            {{if .TimelineRows}}
+            <section class="timer-zoom" id="timer-zoom" aria-label="3-hour zoom" hidden>
+                <p id="timer-zoom-range"></p>
+                <div class="timer-timeline timer-zoom-grid">
+                    <div></div>
+                    <div class="timeline-hours timer-zoom-hours" aria-hidden="true"></div>
+                </div>
+                <p id="timer-zoom-timer" role="status"></p>
+            </section>
+            {{end}}
         </div>
         {{end}}
 
@@ -111,15 +132,6 @@
             <p>&copy; {{.Year}} vdradmin-go | <a href="https://github.com/githubixx/vdradmin-go">GitHub</a></p>
         </div>
     </footer>
-    <script>
-        document.querySelectorAll('.timeline-block[data-left-pct][data-width-pct]').forEach((block) => {
-            const leftPct = Number.parseFloat(block.dataset.leftPct || '');
-            const widthPct = Number.parseFloat(block.dataset.widthPct || '');
-            if (!Number.isFinite(leftPct) || !Number.isFinite(widthPct)) return;
-            block.style.left = `${leftPct}%`;
-            block.style.width = `${widthPct}%`;
-        });
-    </script>
 </body>
 </html>
 {{end}}
