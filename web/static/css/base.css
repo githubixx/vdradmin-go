@@ -1026,7 +1026,7 @@ main.page-playing.playing-guide .epg-time time {
     background: var(--surface-color);
     box-shadow: var(--shadow);
     overflow: hidden;
-    background-image: linear-gradient(to right, var(--border-color) 1px, transparent 1px);
+    background-image: var(--timer-track-grid, linear-gradient(to right, var(--border-color) 1px, transparent 1px));
     background-size: calc(100% / 24) 100%;
 }
 
@@ -1064,6 +1064,172 @@ main.page-playing.playing-guide .epg-time time {
 .timeline-block.critical {
     background: color-mix(in srgb, var(--danger-color) 32%, var(--surface-color));
     border-color: color-mix(in srgb, var(--danger-color) 55%, var(--border-color));
+}
+
+#timer-overview {
+    position: relative;
+}
+
+#timer-overview .timeline-hours {
+    position: relative;
+}
+
+#timer-timeline-panel:has(#timer-zoom-toggle[aria-expanded="true"]) #timer-overview
+    :is(.timer-overview-hit-area, .timeline-hours, .timeline-track) {
+    cursor: crosshair;
+}
+
+.timer-overview-hit-area,
+.timer-lens {
+    position: absolute;
+    grid-column: 2 / 3;
+}
+
+.timer-overview-hit-area {
+    inset: 0;
+}
+
+.timer-lens {
+    inset: 0 auto 0 var(--timer-lens-start);
+    z-index: 1;
+    box-sizing: border-box;
+    border: 2px solid var(--primary-color);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    box-shadow: inset 0 0 12px color-mix(in srgb, var(--primary-color) 45%, transparent);
+}
+
+.timer-lens.is-dragging {
+    cursor: grabbing;
+}
+
+.timer-lens:focus-visible {
+    outline: 2px solid var(--text-color);
+    outline-offset: -4px;
+}
+
+#timer-zoom-toggle[hidden],
+.timer-zoom [hidden] {
+    display: none;
+}
+
+.timer-zoom {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    background: var(--surface-color);
+    box-shadow: var(--shadow);
+}
+
+#timer-zoom-range {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.timer-zoom .timer-zoom-grid {
+    grid-template-columns: clamp(4.5rem, 17vw, 180px) minmax(0, 1fr);
+}
+
+.timer-zoom-hours {
+    position: relative;
+    min-height: 1.25rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.timer-zoom-hours span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+.timer-zoom-hours span:first-child {
+    transform: none;
+}
+
+.timer-zoom-hours span:last-child {
+    transform: translateX(-100%);
+}
+
+.timer-zoom-grid .timeline-track {
+    --timer-track-grid: none;
+    height: calc(var(--timer-lanes) * 30px);
+}
+
+.timer-zoom-grid .timeline-track::before {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to right, var(--border-color) 0 1px, transparent 1px calc(100% / 6));
+    pointer-events: none;
+    content: "";
+}
+
+.timer-zoom-grid .timeline-block {
+    top: calc(var(--timer-lane) * 30px + 3px);
+    bottom: auto;
+    box-sizing: border-box;
+    height: 24px;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.timer-zoom-grid .timeline-block-text {
+    min-width: 0;
+    margin-inline: 0.35rem;
+}
+
+.timer-zoom-grid .timeline-block:focus-visible {
+    z-index: 1;
+    outline: 2px solid var(--text-color);
+    outline-offset: -2px;
+}
+
+.timer-zoom-grid .continues-before::before,
+.timer-zoom-grid .continues-after::after {
+    position: absolute;
+    inset-block: 0;
+    border-inline-start: 2px dashed currentColor;
+    content: "";
+}
+
+.timer-zoom-grid .continues-before::before {
+    inset-inline-start: 0;
+}
+
+.timer-zoom-grid .continues-after::after {
+    inset-inline-end: 0;
+}
+
+#timer-zoom-timer {
+    margin: 0.5rem 0 0;
+    min-height: 1.5em;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+    #timer-overview {
+        grid-template-columns: 4.5rem minmax(0, 1fr);
+    }
+
+    #timer-overview .timeline-hours {
+        grid-template-columns: repeat(24, minmax(0, 1fr));
+    }
+
+    #timer-overview .timeline-hours > div:not(:nth-child(3n + 1)) {
+        color: transparent;
+    }
+
+    .timer-zoom-hours span:nth-child(even) {
+        visibility: hidden;
+    }
 }
 
 .timer-item {

@@ -104,6 +104,11 @@ for (const theme of matrixThemes) {
         expect(icon.edges).toEqual(Array(2).fill({ height: '2px', color: 'rgb(239, 246, 255)' }));
       }
       await screenshot(page, `${theme}-${size}-channels`);
+    });
+
+    test(`${theme} ${size} Timers reference`, async ({ page, request }) => {
+      await selectTheme(request, theme);
+      await page.setViewportSize(viewport);
       await openPage(page, '/timers?day=2026-10-17');
       await expect(page.locator('.timer-item').first()).toBeVisible();
       if (theme === 'leather-style-red-1' && size === 'desktop') {
@@ -132,6 +137,12 @@ for (const theme of matrixThemes) {
         await expect(page.locator('.timeline-block.critical').first()).toBeVisible();
       }
       await screenshot(page, `${theme}-${size}-timers`);
+      await page.getByRole('button', { name: 'Zoom', exact: true }).click();
+      const zoom = page.getByRole('region', { name: '3-hour zoom', exact: true });
+      await expect(page.getByRole('slider', { name: 'Zoom window' })).toBeFocused();
+      const bounds = await zoom.boundingBox();
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
     });
   }
 }

@@ -953,6 +953,132 @@ test('timer fixtures expose recording, inactive and conflict states', async ({ p
   await expect(page.locator('.timer-item.conflict').first()).toBeVisible();
 });
 
+test('timer zoom opens only from Zoom and can move between station rows', async ({ page }) => {
+  await openPage(page, '/timers?day=2026-10-17');
+  const overview = page.locator('#timer-overview');
+  const hours = overview.locator('.timeline-hours');
+  const zoom = page.locator('#timer-zoom');
+  const lens = overview.locator('.timer-lens');
+  const range = zoom.locator('#timer-zoom-range');
+  const axis = await hours.boundingBox();
+  const toggle = page.getByRole('button', { name: 'Zoom', exact: true });
+  const evening = { position: { x: axis.width * 20.5 / 24, y: axis.height / 2 } };
+
+  await hours.hover(evening);
+  await expect(zoom).toBeHidden();
+  await expect(hours).not.toHaveCSS('cursor', 'crosshair');
+  await hours.click(evening);
+  await expect(zoom).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await hours.click(evening);
+  await expect(range).toHaveText('19:00–22:00');
+  const lensBox = await lens.boundingBox();
+  expect(Math.abs(lensBox.width - axis.width / 8)).toBeLessThan(1);
+  expect(Math.abs(lensBox.x - axis.x - axis.width * 19 / 24)).toBeLessThan(1);
+  const lastTrack = await overview.locator('.timeline-track').last().boundingBox();
+  const pane = await zoom.boundingBox();
+  expect(pane.y - (lastTrack.y + lastTrack.height)).toBeGreaterThanOrEqual(12);
+  await expect(zoom.locator('.timer-zoom-hours span')).toHaveText(
+    ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00']);
+  const firstTrack = await overview.locator('.timeline-track').nth(0).boundingBox();
+  const secondTrack = await overview.locator('.timeline-track').nth(1).boundingBox();
+  const gapY = (firstTrack.y + firstTrack.height + secondTrack.y) / 2;
+  await page.mouse.move(axis.x + axis.width * 18.5 / 24, gapY);
+  await expect(overview.locator('.timer-overview-hit-area:hover')).toHaveCSS('cursor', 'crosshair');
+  await expect(range).toHaveText('19:00–22:00');
+  await page.locator('footer').hover();
+  await expect(zoom).toBeVisible();
+
+  await overview.locator('.timer-overview-hit-area').click({
+    position: { x: axis.width - 2, y: gapY - axis.y },
+  });
+  await expect(range).toHaveText('21:00–24:00');
+  const film = zoom.getByRole('button', { name: /Conflicting film.*continues before/ });
+  const original = overview.locator('.timeline-block').filter({ hasText: 'Conflicting film' });
+  await expect(film).toHaveCSS('background-color', await original.evaluate(el => getComputedStyle(el).backgroundColor));
+  const track = await film.locator('..').boundingBox();
+  const filmBox = await film.boundingBox();
+  expect(Math.abs(filmBox.x - track.x)).toBeLessThan(2);
+  expect(Math.abs(filmBox.width - track.width / 6)).toBeLessThan(2);
+  await hours.hover({ position: { x: 2, y: axis.height / 2 } });
+  await expect(range).toHaveText('21:00–24:00');
+  await film.focus();
+  await expect(zoom.getByRole('status')).toContainText('Conflicting film (20:00–21:30)');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(zoom).toBeHidden();
+});
+
+test('timer zoom drags from the grab point even when the pointer leaves the timeline', async ({ page }) => {
+  await openPage(page, '/timers?day=2026-10-17');
+  await page.getByRole('button', { name: 'Zoom', exact: true }).click();
+  const lens = page.getByRole('slider', { name: 'Zoom window' });
+  const range = page.locator('#timer-zoom-range');
+  await expect(range).toHaveText('16:00–19:00');
+  const box = await lens.boundingBox();
+  const grabX = box.x + box.width / 4;
+  const grabY = box.y + box.height / 2;
+  const outsideY = box.y + box.height + 5;
+
+  await page.mouse.move(grabX, grabY);
+  await page.mouse.down();
+  await expect(lens).toHaveCSS('cursor', 'grabbing');
+  await expect(range).toHaveText('16:00–19:00');
+  await page.mouse.move(grabX + box.width * 2 / 3, outsideY);
+  await expect(range).toHaveText('18:00–21:00');
+  await page.mouse.up();
+  await page.mouse.move(grabX, grabY);
+  await expect(lens).toHaveCSS('cursor', 'grab');
+  await expect(range).toHaveText('18:00–21:00');
+});
+
+test('timer zoom supports keyboard bounds, 15-minute steps, and Escape focus', async ({ page }) => {
+  await openPage(page, '/timers?day=2026-10-17');
+  const toggle = page.getByRole('button', { name: 'Zoom', exact: true });
+  const slider = page.getByRole('slider', { name: 'Zoom window' });
+  await toggle.press('Enter');
+  await expect(slider).toBeFocused();
+  await slider.press('Home');
+  await expect(slider).toHaveAttribute('aria-valuetext', '00:00–03:00');
+  const zoom = page.getByRole('region', { name: '3-hour zoom' });
+  await expect(zoom).toBeVisible();
+  await expect(zoom.getByRole('button')).toHaveCount(0);
+  await expect(zoom).not.toContainText('No timers in this window');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', '00:15–03:15');
+  await slider.press('End');
+  await expect(slider).toHaveAttribute('aria-valuetext', '21:00–24:00');
+  await slider.press('Escape');
+  await expect(slider).toBeHidden();
+  await expect(toggle).toBeFocused();
+});
+
+test.describe('timer zoom on touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('timer zoom opens from Zoom on touch and reveals the full timer title and times', async ({ page }) => {
+    await openPage(page, '/timers?day=2026-10-17');
+    const zoom = page.locator('#timer-zoom');
+    const hours = page.locator('#timer-overview .timeline-hours');
+    const axis = await hours.boundingBox();
+    const evening = { position: { x: axis.width * 20.5 / 24, y: axis.height / 2 } };
+    await hours.tap(evening);
+    await expect(zoom).toBeHidden();
+    await page.getByRole('button', { name: 'Zoom', exact: true }).tap();
+    await hours.tap(evening);
+    await expect(zoom.locator('#timer-zoom-range')).toHaveText('19:00–22:00');
+    const box = await zoom.boundingBox();
+    const lastTrack = await page.locator('#timer-overview .timeline-track').last().boundingBox();
+    expect(box.y - (lastTrack.y + lastTrack.height)).toBeGreaterThanOrEqual(12);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    await zoom.getByRole('button', { name: /Conflicting concert/ }).tap();
+    await expect(zoom.getByRole('status')).toContainText('Conflicting concert (20:30–22:00)');
+    await page.getByRole('button', { name: 'Zoom', exact: true }).tap();
+    await expect(zoom).toBeHidden();
+  });
+});
+
 for (const theme of matrixThemes) {
   test(`${theme} programme columns align across time ranges`, async ({ page, request }) => {
     await selectTheme(request, theme);

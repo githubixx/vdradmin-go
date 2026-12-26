@@ -3080,12 +3080,15 @@ type timerTimelineDayOption struct {
 }
 
 type timerTimelineBlock struct {
-	Title      string
-	StartLabel string
-	StopLabel  string
-	LeftPct    float64
-	WidthPct   float64
-	Class      string
+	Title           string
+	StartLabel      string
+	StopLabel       string
+	OccurrenceLabel string
+	StartMinute     float64
+	StopMinute      float64
+	LeftPct         float64
+	WidthPct        float64
+	Class           string
 }
 
 type timerTimelineRow struct {
@@ -3394,12 +3397,15 @@ func (h *Handler) TimerList(w http.ResponseWriter, r *http.Request) {
 				}
 
 				blocksByChannel[channelName] = append(blocksByChannel[channelName], timerTimelineBlock{
-					Title:      t.Title,
-					StartLabel: start.Format("15:04"),
-					StopLabel:  stop.Format("15:04"),
-					LeftPct:    leftPct,
-					WidthPct:   widthPct,
-					Class:      cls,
+					Title:           t.Title,
+					StartLabel:      start.Format("15:04"),
+					StopLabel:       stop.Format("15:04"),
+					OccurrenceLabel: occ.Start.In(loc).Format("15:04") + "–" + occ.Stop.In(loc).Format("15:04"),
+					StartMinute:     occ.Start.Sub(selectedDayStart).Minutes(),
+					StopMinute:      occ.Stop.Sub(selectedDayStart).Minutes(),
+					LeftPct:         leftPct,
+					WidthPct:        widthPct,
+					Class:           cls,
 				})
 			}
 		}
