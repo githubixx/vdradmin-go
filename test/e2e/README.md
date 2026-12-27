@@ -17,7 +17,7 @@ CHROMA_UI_DIR= bash scripts/test-e2e.sh
 The default fixture builder uses the Chroma revision pinned in `go.mod`, not a
 local checkout. It and UI CI first run the non-publishing standalone dependency
 preflight with workspaces disabled. The current pin is the published Chroma UI
-release `v0.7.0`; a separate Chroma checkout is not required.
+tag `v0.8.0`; a separate Chroma checkout is not required.
 
 For coordinated local changes, optionally run:
 
@@ -130,9 +130,10 @@ The v0.5.0 upgrade refreshed references for the Matrix 1 dropdown entry and
 the rendering changes from Chroma's bundled font files. The existing
 per-image tolerances did not change.
 
-The inventory check covers all 53 themes. Hacker 1, RSI Megademo 1, Winter 1,
-Matrix 1, and the ten themes added in Chroma UI v0.4.1 have Channels smoke
-tests in both browsers. These themes also check how `Configurations` renders
+The inventory check covers all 55 themes. Hacker 1, RSI Megademo 1, Winter 1,
+Matrix 1, the ten themes added in Chroma UI v0.4.1, and the two Raumpatrouille
+themes added in v0.8.0 have Channels smoke tests in both browsers. These themes
+also check how `Configurations` renders
 in the burger menu after fonts load, to catch broken ligatures in new themes.
 Checks for Hacker 1, RSI Megademo 1, and Winter 1 verify
 their bundled artwork loads, and the Matrix 1 check verifies a successful

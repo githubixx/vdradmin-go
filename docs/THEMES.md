@@ -12,7 +12,7 @@ These are always available:
 
 ## Bundled Themes
 
-All 53 themes are embedded by
+All 55 themes are embedded by
 [Chroma UI](https://github.com/githubixx/chroma-ui); an installed `themes/`
 directory is no longer required. VDR keeps its page layouts, domain-specific
 theme adjustments, menu contents, authorization, and configured selection.
@@ -58,6 +58,8 @@ Curated themes currently included:
 - `noir-observatory-1`
 - `orbital-amber-1`
 - `orbital-amber-2`
+- `raumpatrouille-1`
+- `raumpatrouille-2`
 - `retro-arcade`
 - `retro-arcade-2`
 - `retro-telemetry-1`

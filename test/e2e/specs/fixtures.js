@@ -8,6 +8,7 @@ const resources = JSON.parse(await readFile(new URL('../resources.lock.json', im
 export const enhancedSelectFields = new Map([
   ['golden-orbit-1', '/themes/golden-orbit-1/assets/field-recess.webp'],
   ['matrix-1', '/themes/matrix-1/assets/field-recess.webp'],
+  ['raumpatrouille-1', '/themes/raumpatrouille-1/assets/field-recess.webp'],
 ]);
 const replaceableFieldPaths = new Set(enhancedSelectFields.values());
 
@@ -123,7 +124,8 @@ const referenceThemes = [
 
 export const newThemes = [
   'astro-visor-1', 'glas-2', 'glas-3', 'golden-orbit-1', 'hacker-1', 'matrix-1', 'noir-observatory-1',
-  'orbital-amber-1', 'orbital-amber-2', 'retro-arcade-2', 'retro-telemetry-1', 'tactile-cyan-1',
+  'orbital-amber-1', 'orbital-amber-2', 'raumpatrouille-1', 'raumpatrouille-2',
+  'retro-arcade-2', 'retro-telemetry-1', 'tactile-cyan-1',
   'rsi-megademo-1', 'winter-1',
 ];
 

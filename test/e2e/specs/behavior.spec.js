@@ -203,6 +203,8 @@ test('applying and saving a theme uses the real configuration handlers', async (
 
 const themeArtwork = new Map([
   ['hacker-1', 'server-room-desktop.webp'],
+  ['raumpatrouille-1', 'canvas-desktop.webp'],
+  ['raumpatrouille-2', 'canvas-desktop.webp'],
   ['rsi-megademo-1', 'loader.webp'],
   ['winter-1', 'night-desktop.webp'],
 ]);
