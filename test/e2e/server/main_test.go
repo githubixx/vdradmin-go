@@ -121,6 +121,18 @@ func TestGuideScenarios(t *testing.T) {
 	}
 }
 
+func TestShowcaseProgrammes(t *testing.T) {
+	f, _ := testFixture(t)
+	requireStatus(t, request(f, "POST", "/__test/guide", "", "application/json", `{"scenario":"showcase"}`), http.StatusOK)
+	for _, path := range []string{"/now?h=18", "/playing?day=" + fixtureDate + "&view=guide&start=18:00&end=24:00"} {
+		res := request(f, "GET", path, "admin", "", "")
+		requireStatus(t, res, http.StatusOK)
+		if !strings.Contains(res.Body.String(), "Science Today") || strings.Contains(res.Body.String(), "A fixture programme") {
+			t.Fatalf("expected showcase listings on %s", path)
+		}
+	}
+}
+
 func TestGuideWindowBoundaries(t *testing.T) {
 	f, _ := testFixture(t)
 	requireStatus(t, request(f, "POST", "/__test/guide", "", "application/json", `{"scenario":"many"}`), http.StatusOK)

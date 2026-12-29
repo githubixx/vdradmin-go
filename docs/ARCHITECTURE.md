@@ -2,81 +2,78 @@
 
 ## Overview
 
-vdradmin-go follows **Hexagonal Architecture** (Ports and Adapters pattern) for maximum maintainability, testability, and flexibility.
+vdradmin-go follows **Hexagonal Architecture** (Ports & Adapters): the domain and application logic stay independent of transport (HTTP) and integration details (SVDRP). This keeps use cases easy to maintain and test, and adapters easy to swap.
+
+- **Domain** (`internal/domain`): domain models + domain-specific rules/errors.
+- **Application** (`internal/application`): use-cases/services that orchestrate domain logic and call ports.
+- **Ports** (`internal/ports`): interfaces the application depends on (e.g. VDR client).
+- **Adapters** (`internal/adapters`): concrete implementations of ports.
+  - **Primary adapters** (`internal/adapters/primary/http`, `internal/adapters/primary/mcp`): web and MCP transports.
+  - **Secondary adapters** (`internal/adapters/secondary/svdrp`): SVDRP client integration to talk to VDR.
+- **Infrastructure** (`internal/infrastructure`): cross-cutting concerns like configuration.
+- **Web UI assets** (`web/templates`, `web/static`): server-rendered templates + htmx + CSS/JS.
+
+Typical request flow:
+
+```plain
+HTTP or MCP request → primary adapter → application service → port interface → secondary adapter (SVDRP) → VDR
+```
+
+## Project background
+
+`vdradmin-go` is a web frontend for [VDR](https://tvdr.de/) written in Go using hexagonal architecture, clean code practices, and modern web technologies. It's inspired by [vdradmin-am](http://andreas.vdr-developer.org/vdradmin-am/index.html) but most probably wont implement every feature of `vdradmin-am`. This is really a very opinionated implementation of a VDR web frontend that mainly satisfies my needs ;-)
+
+I use `vdradmin-go` daily. Despite the [test suite](DEVELOPMENT.md#testing),
+including race detection, fuzzing and integration tests, some features are
+still alpha or beta quality and others may not work at all. Expect bugs,
+especially when changing files or deleting recordings.
+
+This code was mainly generated with Claude Code (initial conversion of `vdradmin-am` Perl code to Go) and GPT-5.2 (everything else). Originally, I just wanted to see how far I can get converting the Perl code base of `vdradmin-am` (~7500 lines of code) to Go and more recent technologies. But it turned out it worked very well and got a useable application at the end.
+
+## Goals
+
+- **Modern Architecture**: Hexagonal (ports & adapters) architecture for maintainability
+- **Clean Code**: Following Go best practices and SOLID principles
+- **Modern UI**: [htmx](https://htmx.org/) for dynamic interactions, modern CSS, minimal JavaScript
+- **Customizable**: Modular theme system with built-in light/dark themes and support for custom themes
+- **Type Safety**: Strong typing with comprehensive error handling
+- **Performance**: Concurrent operations, efficient caching
+- **Security**: Secure authentication, input validation, HTTPS support
+- **Observability**: Structured logging, metrics, tracing ready
 
 ## Architecture Layers
 
 ```plain
-┌─────────────────────────────────────────────────────────┐
-│                      Primary Adapters                   │
-│                   (Incoming Requests)                   │
-│                                                         │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐   │
-│  │   HTTP/Web   │  │     CLI      │  │     API      │   │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘   │
-└─────────┼──────────────────┼──────────────────┼─────────┘
-          │                  │                  │
-          └──────────────────┴──────────────────┘
-                             │
-          ┌──────────────────▼──────────────────┐
-          │         Primary Ports               │
-          │         (Interfaces)                │
-          └──────────────────┬──────────────────┘
-                             │
-          ┌──────────────────▼──────────────────┐
-          │        Application Layer            │
-          │                                     │
-          │  ┌─────────────────────────────┐    │
-          │  │   Services (Use Cases)      │    │
-          │  │  - EPGService               │    │
-          │  │  - TimerService             │    │
-          │  │  - RecordingService         │    │
-          │  │  - AutoTimerService         │    │
-          │  └─────────────────────────────┘    │
-          └──────────────────┬──────────────────┘
-                             │
-          ┌──────────────────▼──────────────────┐
-          │         Domain Layer                │
-          │                                     │
-          │  ┌─────────────────────────────┐    │
-          │  │   Domain Models             │    │
-          │  │  - Channel                  │    │
-          │  │  - EPGEvent                 │    │
-          │  │  - Timer                    │    │
-          │  │  - Recording                │    │
-          │  │  - AutoTimer                │    │
-          │  └─────────────────────────────┘    │
-          │  ┌─────────────────────────────┐    │
-          │  │   Domain Logic              │    │
-          │  │  - Business Rules           │    │
-          │  │  - Validation               │    │
-          │  └─────────────────────────────┘    │
-          └──────────────────┬──────────────────┘
-                             │
-          ┌──────────────────▼──────────────────┐
-          │        Secondary Ports              │
-          │         (Interfaces)                │
-          │  - VDRClient                        │
-          │  - CacheRepository                  │
-          └──────────────────┬──────────────────┘
-                             │
-┌─────────────────────────────▼───────────────────────────┐
-│                   Secondary Adapters                    │
-│                  (Outgoing Requests)                    │
-│                                                         │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐   │
-│  │ SVDRP Client │  │   File I/O   │  │   Database   │   │
-│  └──────────────┘  └──────────────┘  └──────────────┘   │
-└─────────────────────────────────────────────────────────┘
+Browser                                  MCP client
+   │ HTTP                                   │ stdio or Streamable HTTP
+   ▼                                        ▼
+vdradmin-go (web adapter)                vdradmin-go-mcp (read-only adapter)
+   ├── Archive and playback jobs → Files, FFmpeg and ffprobe
+   ├── Live HLS proxy → Stream source and FFmpeg
+   │                                        │
+   └───────────────┐       ┌────────────────┘
+                   ▼       ▼
+             Application services → Domain models and rules
+                       │
+                ports.VDRClient
+                       │
+                 SVDRP client → VDR
 ```
+
+Each executable creates its own services, in-memory caches and VDR connection.
+Both use `EPGService`, `TimerService` and `RecordingService`. The web
+application also uses `AutoTimerService`. The domain defines `Channel`,
+`EPGEvent`, `Timer`, `Recording` and `AutoTimer` along with validation rules.
+See [MCP tools](MCP.md), [recording jobs](RECORDINGS.md) and
+[live streaming](WATCHTV.md#hls-proxy-recommended) for the user-facing behavior.
 
 ## Directory Structure
 
 ```plain
 vdradmin-go/
 ├── cmd/
-│   └── vdradmin/              # Application entry point
-│       └── main.go
+│   ├── vdradmin-go/           # Web application entry point (main.go)
+│   └── vdradmin-go-mcp/       # MCP entry point
 ├── internal/
 │   ├── domain/                # Domain layer (core business logic)
 │   │   ├── models.go          # Domain entities
@@ -84,6 +81,8 @@ vdradmin-go/
 │   ├── ports/                 # Interfaces (hexagonal ports)
 │   │   └── vdr.go             # VDR client interface
 │   ├── application/           # Application layer (use cases)
+│   │   ├── archive/           # Recording archive jobs
+│   │   ├── playback/          # Temporary HLS jobs, probing and seeking
 │   │   └── services/
 │   │       ├── epg_service.go
 │   │       ├── timer_service.go
@@ -91,15 +90,19 @@ vdradmin-go/
 │   │       └── autotimer_service.go
 │   ├── adapters/              # Implementations (hexagonal adapters)
 │   │   ├── primary/           # Incoming adapters
-│   │   │   └── http/
+│   │   │   ├── mcp/
+│   │   │   └── http/          # HTTP server, handlers, middleware, HLS proxy
 │   │   │       ├── handlers.go
 │   │   │       ├── middleware.go
+│   │   │       ├── hls_proxy.go
+│   │   │       ├── recording_playback.go
 │   │   │       └── server.go
 │   │   └── secondary/         # Outgoing adapters
 │   │       └── svdrp/
 │   │           └── client.go  # SVDRP protocol implementation
+│   ├── integration/           # Docker-backed protocol tests
 │   └── infrastructure/        # Cross-cutting concerns
-│       ├── config/
+│       ├── config/            # Configuration loading and validation
 │       │   └── config.go
 │       └── theme/             # Adapter around the Chroma UI catalog
 ├── web/
@@ -109,9 +112,18 @@ vdradmin-go/
 │       ├── css/
 │       ├── js/
 │       └── img/
-├── configs/                   # Configuration files
+├── configs/                   # Example configuration files
 ├── deployments/               # Docker, systemd
-└── docs/                     # Documentation
+├── docs/                      # Documentation
+├── test/                      # Integration test assets (e.g. svdrpstub)
+├── scripts/                   # Helper scripts
+├── screenshots/               # UI screenshots
+├── build/                     # Local build output (make build)
+├── dist/                      # Local GoReleaser output
+├── go.mod
+├── go.sum
+├── Makefile
+└── README.md
 ```
 
 ## Key Design Principles
@@ -135,7 +147,7 @@ Each layer has a single responsibility:
 
 ### 3. Testability
 
-All dependencies are interfaces, enabling:
+The `VDRClient` interface enables:
 
 - Easy mocking in unit tests
 - Test doubles for integration tests
@@ -143,7 +155,7 @@ All dependencies are interfaces, enabling:
 
 ### 4. Flexibility
 
-Adapters are interchangeable:
+Examples of possible changes, not currently shipped alternatives:
 
 - Replace HTTP with gRPC
 - Replace SVDRP with REST API
@@ -157,19 +169,14 @@ Adapters are interchangeable:
 
 ### Example: Creating a Timer from EPG
 
-1. **HTTP Handler** receives POST request
-2. **Handler** calls **TimerService.CreateTimerFromEPG()**
-3. **TimerService** uses **EPGService** to find event
-4. **EPGService** calls **VDRClient** port
-5. **SVDRP Adapter** implements **VDRClient** interface
-6. **SVDRP Client** communicates with VDR
-7. Response flows back through layers
-
-```go
-HTTP → Handler → TimerService → EPGService → VDRClient (interface) → SVDRP → VDR
-                      ↓
-                  Domain Models
-```
+1. The HTTP handler reads the event ID and optional channel ID from the POST.
+2. It calls `EPGService.GetEPG` and finds the matching event. The service
+   can use cached data or fetch it through `VDRClient`.
+3. The handler passes the event, priority, lifetime and recording margins
+   to `TimerService.CreateTimerFromEPG`.
+4. The timer service constructs a `domain.Timer`, validates it and calls
+   `VDRClient.CreateTimer`. The SVDRP adapter sends the request to VDR.
+5. The handler translates the result into an HTTP response.
 
 ## Technology Choices
 
@@ -207,6 +214,68 @@ the module revision pinned in `go.mod`; external workspaces are optional for
 coordinated development, not a requirement for deployment. See the
 [theme guide](THEMES.md) and [browser test guide](../test/e2e/README.md).
 
+### Theme routes and compatibility
+
+Shared assets use `/ui/css/`, `/ui/js/`, and `/ui/fonts/`. Theme stylesheets
+served under `/themes/` load bundled fonts from `/fonts/`. The existing
+`/themes/<id>/theme.css` route remains available with revalidation, and relative
+theme artwork resolves under `/themes/<id>/assets/`. Legacy
+`/static/img/themes/<id>/...` URLs remain supported; application-local files
+take precedence on those legacy URLs. Theme routes retain application
+middleware; local static assets retain their existing serving policy.
+
+Stylesheet ordering is shared foundation, VDR layout, selected theme, then
+VDR compatibility rules. Existing domain class names remain available alongside
+generic component hooks for custom themes. Built-in-theme-specific compatibility
+rules apply only when `data-theme-source="bundled"` is rendered; complete local
+replacements with the same ID retain control of their theme styling.
+
+For Tactile Cyan 1 and Glas 3, VDR keeps the background fixed to the viewport
+and uses smaller corners on the Wanted Channels lists so the rows remain readable.
+Burger-menu links in every bundled theme disable common ligatures so fonts
+such as Share Tech Mono render both letters in `Configurations`. Custom
+themes retain control of their menu typography.
+
+Generic items follow Chroma UI's
+[item state color contract](https://github.com/githubixx/chroma-ui/blob/v0.8.0/README.md#item-state-color-contract):
+active borders are green, warnings yellow/orange, and errors red. Default
+items use an ordinary theme border, not the active-state accent. These meanings
+also apply to SVG frames. VDR-specific recording/tuner treatments remain in
+the application compatibility layer rather than redefining generic statuses.
+For bundled Metal 1, timer collisions use orange borders and critical conflicts
+use red, including their timeline blocks. Its neutral button palette and
+recording treatment remain separate from these problem indicators.
+
+Archive jobs use Chroma UI's themed progress fill for both percentages and
+the unknown-duration sweep. With reduced motion enabled, the sweep is shown
+as a stationary segment.
+Desktop programme lists reserve a consistent font-relative width for time
+ranges, so titles and subtitles align across cards and channel groups.
+Mobile stacking and Information-popup date layouts are unchanged.
+
+Playing Today's TV Guide reuses the themed channel headings, `ui-item` programme
+cards, enhanced selects and buttons. Its channel pager uses Chroma UI's
+`ui-pager` composition; channel ranges, selection and navigation remain
+application-owned. Guide-only layout rules stack time,
+programme content and actions within each card, and responsive channel paging
+keeps the grid within the available width without nested scrolling. Compact
+guide-only card padding, row gaps and slot separation reduce the minimum heights
+that drive the global timeline. Full titles and subtitle paragraphs remain
+visible in guide cards; subtitles use compact margins and line spacing without
+clipping or line clamping. List View and Information keep their existing layout.
+Programme positions and heights follow the same clipped time window in every channel.
+Shared chronological boundary positions are measured from all channels,
+including off-page ones. Each card imposes its own minimum readable height;
+quiet intervals are compressed instead of letting a short clipped programme
+set the scale for the whole day. Heights are therefore adaptive, not strictly
+proportional to duration, and paging does not change boundary positions. Channel
+headings share a measured height; themed gaps preserve times with missing data.
+Overlapping EPG entries use parallel lanes within their channel.
+The filter toolbar stays above the pager so
+open dropdowns remain clickable, including in themes with stacked glass panels.
+Bundled Spaceship 2 retains its shared responsive header wrapping on the guide;
+the existing List View and other pages keep their compatibility layout.
+
 ### Configuration
 
 - **YAML**: Human-readable configuration
@@ -219,115 +288,13 @@ coordinated development, not a requirement for deployment. See the
 
 ## Testing Strategy
 
-vdradmin-go employs a multi-layered testing approach covering domain logic, services, HTTP handlers, and external integrations.
+Domain tests run without VDR. Service tests substitute a mock `VDRClient`,
+while integration tests exercise the SVDRP adapter against a containerized
+stub. HTTP tests use `httptest` to check form parsing, responses and error
+handling. Browser tests cover rendered layouts and interactions.
 
-### Unit Tests
-
-**Domain Layer** (`internal/domain/*_test.go`):
-
-- Property-based tests using `testing/quick` for invariant checking
-- Tests for channel IDs, timer validation, recording paths, weekday masks
-- Zero external dependencies, extremely fast
-
-**Application Services** (`internal/application/services/*_test.go`):
-
-- Service orchestration with canonical mock implementations
-- Cache behavior validation (EPG, recordings, timers)
-- Business logic edge cases (timer conflicts, recording grouping)
-- Uses interface mocks, no real VDR required
-
-**HTTP Handlers** (`internal/adapters/primary/http/*_test.go`):
-
-- Request/response validation
-- Form parsing and validation
-- Error handling scenarios
-- Uses httptest for isolated handler testing
-
-### Port Contract Tests
-
-**Reusable Test Suite** (`internal/ports/vdr_contract_test.go`):
-
-- Validates all implementations (mock, SVDRP, future adapters)
-- Ensures consistent error handling and data structures
-- Prevents implementation drift
-
-Example usage:
-
-```go
-func TestMyClient_ContractCompliance(t *testing.T) {
-    factory := func(t *testing.T) ports.VDRClient {
-        return NewMyClient("host", 6419)
-    }
-    ports.RunVDRClientContractTests(t, factory)
-}
-```
-
-### Integration Tests
-
-**SVDRP Protocol Tests** (`internal/integration/svdrp_integration_test.go`):
-
-- Uses testcontainers-go to spin up real SVDRP stub server
-- Validates full protocol communication
-- Tests channel retrieval, timer CRUD, connection resilience
-- Concurrent operation safety
-- Context timeout handling
-- Requires Docker, slower but validates real protocol behavior
-
-Run with: `go test -tags=integration ./internal/integration -v`
-
-Editor note: integration tests use the `integration` build tag. If your editor reports "No packages found" for these files, configure gopls with `-tags=integration` (for example via VS Code workspace settings).
-
-### Property-Based Testing
-
-**Invariant Validation** (`internal/domain/models_property_test.go`):
-
-- Validates domain invariants across random inputs
-- Tests that succeed for all valid inputs in the domain
-- Examples: channel number ranges, timer priority bounds, recording size validation
-- Excellent for finding edge cases
-
-### Fuzz Testing
-
-**Protocol Parsing** (`internal/adapters/secondary/svdrp/fuzz_test.go`):
-
-- 4 fuzz functions for SVDRP response parsing
-- Tests: ParseSVDRPResponse, ParseChannelID, ParseEPGDescription, ParseTimestamp
-- Uses Go 1.18+ native fuzzing
-- Run with: `go test -fuzz=FuzzParseSVDRPResponse -fuzztime=5m ./internal/adapters/secondary/svdrp/`
-- Discovers malformed input handling and crash scenarios
-
-### Race Detection
-
-**Concurrency Safety** (`internal/application/services/race_test.go`):
-
-- Validates thread-safe operations under load
-- Tests EPG cache, recording cache, timer operations
-- Automatically enabled by `make test` via `-race` flag
-- Has discovered real production bugs (data races in cache access)
-
-Example discovered bug: RecordingService reading `cacheExpiry` without lock protection
-
-### Test Execution
-
-```bash
-# All unit tests with race detection (default)
-make test
-
-# Coverage report (generates coverage.html)
-make test-coverage
-
-# Integration tests only (requires Docker)
-go test -tags=integration ./internal/integration -v
-
-# Race tests only
-go test -race ./internal/application/services/... -run Race -v
-
-# Fuzz testing (optional, time-intensive)
-go test -fuzz=. -fuzztime=10m ./internal/adapters/secondary/svdrp/
-
-# Specific test pattern
-go test ./internal/domain -run TestTimer -v
-```
+See [Development](DEVELOPMENT.md#testing) for commands, test locations,
+port contract examples and Docker requirements.
 
 ### Test Coverage Philosophy
 
@@ -345,23 +312,16 @@ go test ./internal/domain -run TestTimer -v
 - Framework code (Go stdlib, third-party libraries)
 - Unreachable error paths
 
-**Coverage Metrics:**
-
-- Domain: High coverage via unit + property tests
-- Services: ~47% (focus on cache logic and orchestration)
-- HTTP Handlers: ~36% (focus on critical paths)
-- SVDRP Adapter: ~57% (protocol parsing well-covered)
-- Ports: ~79% (contract tests ensure compliance)
-
-Low percentages often reflect error handling paths requiring specific VDR server states to trigger.
+See [coverage metrics](DEVELOPMENT.md#coverage-metrics) for historical
+figures and their limitations.
 
 ## Security
 
 ### Authentication
 
-- HTTP Basic Auth
-- Configurable admin/guest users
-- Subnet-based auth bypass
+- HTTP Basic Auth with configurable administrator and guest accounts
+- [Trusted loopback and configured networks](SECURITY.md#web-access-and-password-storage)
+- [Separate MCP listener](SECURITY.md#mcp-http-listener) without web authentication
 
 ### Authorization
 
@@ -394,12 +354,13 @@ Low percentages often reflect error handling paths requiring specific VDR server
 ### Concurrency
 
 - Goroutines for concurrent requests
-- Connection pooling for SVDRP
-- Non-blocking I/O
+- Each SVDRP client serializes commands on a single connection with a mutex.
+  Concurrent HTTP requests can wait for that connection.
 
 ### Compression
 
-- gzip middleware for HTTP responses
+- gzip middleware for clients that accept it, except on media routes that
+  serve byte ranges without compression
 - Reduced bandwidth usage
 
 ## Observability
@@ -459,7 +420,7 @@ func (h *Handler) ChannelGroups(w http.ResponseWriter, r *http.Request) {
 }
 
 // 5. Route
-mux.Handle("GET /channels", chain(handler.ChannelGroups, commonMiddleware...))
+mux.Handle("GET /channel-groups", chain(handler.ChannelGroups, commonMiddleware...))
 ```
 
 ## Best Practices
@@ -472,13 +433,13 @@ mux.Handle("GET /channels", chain(handler.ChannelGroups, commonMiddleware...))
 6. **Test thoroughly**: Unit tests for logic, integration for adapters
 7. **Document decisions**: Update architecture docs for major changes
 
-## Future Enhancements
+## Feature Status and Future Enhancements
 
 - [ ] WebSocket support for real-time updates
 - [ ] GraphQL API as alternative to REST
 - [ ] Prometheus metrics export
 - [ ] OpenTelemetry tracing
 - [ ] Multi-VDR support
-- [ ] Recording streaming
+- [x] [Browser streaming for completed recordings](RECORDINGS.md#play-recordings-in-the-browser)
 - [ ] Mobile-responsive UI improvements
 - [ ] PWA (Progressive Web App) support

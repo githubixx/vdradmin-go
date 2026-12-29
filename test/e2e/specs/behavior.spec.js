@@ -1176,6 +1176,13 @@ for (const width of [1440, 390]) {
   });
 }
 
+test('Watch TV keeps the remote buttons inside the panel on short desktops', async ({ page, request }) => {
+  await selectTheme(request, 'crt-starfield-1');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openPage(page, '/watch?interval=0&size=quarter');
+  await assertWatchLayout(page);
+});
+
 test('Watch TV panels remain separate at every snapshot size', async ({ page, request }) => {
   for (const theme of ['metal-1', 'spaceship-2']) {
     await selectTheme(request, theme);

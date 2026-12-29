@@ -196,6 +196,10 @@ export async function assertWatchLayout(page) {
       screenColumn: box('.watchtv-screen'),
       screen: box('#watchtv-screen'),
       remote: box('.remote-panel'),
+      buttons: Array.from(document.querySelectorAll('.remote-btn'), button => ({
+        key: button.dataset.key,
+        ...button.getBoundingClientRect().toJSON(),
+      })),
       channels: box('.watchtv-channels-panel'),
       programme: box('#watchtv-now'),
     };
@@ -203,6 +207,12 @@ export async function assertWatchLayout(page) {
   expect(layout.screen.right, 'Screen must fit its own grid column').toBeLessThanOrEqual(layout.screenColumn.right + 1);
   expect(layout.grid.right, 'Watch TV grid must fit the viewport').toBeLessThanOrEqual(layout.viewportWidth + 1);
   expect(layout.gridContentWidth, 'Watch TV content must not overflow its grid').toBeLessThanOrEqual(layout.grid.width + 1);
+  expect(layout.buttons.length).toBeGreaterThan(0);
+  for (const button of layout.buttons) {
+    const clearance = Math.min(button.left - layout.remote.left, layout.remote.right - button.right,
+      button.top - layout.remote.top, layout.remote.bottom - button.bottom);
+    expect(clearance, `Remote button ${button.key} must fit inside the panel`).toBeGreaterThanOrEqual(0);
+  }
   for (const panel of [layout.screen, layout.remote, layout.channels, layout.programme]) {
     expect(panel.width, 'Watch TV panels must have a visible width').toBeGreaterThan(0);
     expect(panel.left, 'Watch TV panels must stay inside the grid').toBeGreaterThanOrEqual(layout.grid.left - 1);

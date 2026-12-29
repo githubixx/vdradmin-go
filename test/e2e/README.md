@@ -175,8 +175,10 @@ empty schedule; `overlap` adds overlapping programme entries. `morning` includes
 a 05:30–09:00 programme and an off-page programme clipped to one minute in a
 07:00–24:00 window. `dense` provides long subtitles and two off-page five-minute
 programmes before 09:10, while the first three channels each have one programme
-ending at 09:10. These scenarios
-do not change the existing reference-page fixtures.
+ending at 09:10. The `showcase` scenario supplies sample listings for
+`/now?h=18`, Channels and the Winter 1 TV Guide in the [README tour](../../README.md#see-vdradmin-go-in-action).
+It uses the fixture date for the guide and channels, and the server's current
+day for What's on. None of these scenarios changes the default reference pages.
 
 Chromium and Firefox cover layout selection, channel paging and boundaries,
 keyboard channel selection, history/reload/resize, day/time state preservation
@@ -340,8 +342,9 @@ streaming, transcoding, and archive execution are outside this visual suite.
 Watch TV captures use snapshot mode, so its toolbar differs from streaming
 mode. Both share the screen/remote/channel layout. Before capturing, geometry
 assertions verify three separate, equal-height desktop panels (stacked on
-mobile), no Watch TV panel/grid overflow, and programme information below
-the panels. Behavior tests exercise every snapshot size on desktop and mobile.
+mobile), containment of every remote button, no Watch TV panel/grid overflow,
+and programme information below the panels. Behavior tests exercise every
+snapshot size on desktop and mobile and the CRT Starfield remote at 1280×720.
 The original oversized-screen expectations were corrected after a reference
 image exposed snapshot sizing that covered the neighboring panels.
 Spaceship 2's desktop-only column and margin overrides are also restricted

@@ -639,14 +639,19 @@ main.page-playing.playing-guide .epg-time time {
 }
 
 @media (min-width: 1101px) {
-.watchtv-grid {
-            --watchtv-panel-height: min(74vh, 760px);
+.remote-panel {
+            min-height: min(74vh, 760px);
+}
+
+/* Let the remote, not the snapshot or list box, set the minimum row height. */
+.watchtv-screen,
+.watchtv-channels {
+            contain: size;
 }
 
 .watchtv-screen-inner,
-.remote-panel,
 .watchtv-channels-panel {
-            height: var(--watchtv-panel-height);
+            height: 100%;
 }
 }
 
