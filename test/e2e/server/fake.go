@@ -134,7 +134,7 @@ func (f *fixtureVDR) reset() {
 }
 
 func (f *fixtureVDR) setGuideScenario(scenario string) error {
-	if scenario != "many" && scenario != "empty" && scenario != "overlap" && scenario != "morning" && scenario != "dense" {
+	if scenario != "many" && scenario != "empty" && scenario != "overlap" && scenario != "morning" && scenario != "dense" && scenario != "showcase" {
 		return fmt.Errorf("invalid guide scenario: %q", scenario)
 	}
 	f.reset()
@@ -142,6 +142,38 @@ func (f *fixtureVDR) setGuideScenario(scenario string) error {
 	defer f.mu.Unlock()
 	if scenario == "empty" {
 		f.events = nil
+		return nil
+	}
+	if scenario == "showcase" {
+		// Use programme descriptions rather than layout-test labels in the README tour.
+		subtitles := map[string]string{
+			"Evening News":             "Headlines from around the world",
+			"The Blue Planet":          "Life beneath the waves",
+			"Late Night Culture":       "Inside the city galleries",
+			"Science Today":            "A new generation of telescopes",
+			"Mountain Adventure":       "Crossing the Alps on foot",
+			"European Journal":         "Stories from across Europe",
+			"Art & Architecture":       "The buildings of tomorrow",
+			"A Journey Through Europe": "A railway journey through the Rhine valley",
+			"Jazz in Concert":          "Live from Berlin",
+			"City Stories":             "A new beginning",
+			"The Weekend Film":         "The last train home",
+			"Comedy Showcase":          "Stand-up from the festival stage",
+		}
+		f.liveEvents = nil
+		for i := range f.events {
+			event := &f.events[i]
+			event.Subtitle, event.Description = subtitles[event.Title], ""
+			event.Stop = event.Start.Add(2 * time.Hour)
+			event.Duration = event.Stop.Sub(event.Start)
+			if event.Start.Hour() == 18 {
+				live := *event
+				live.EventID += 9000
+				live.Start = f.today.Add(18 * time.Hour)
+				live.Stop = live.Start.Add(event.Duration)
+				f.liveEvents = append(f.liveEvents, live)
+			}
+		}
 		return nil
 	}
 	for i := range f.events {

@@ -83,7 +83,7 @@ epg:
   searches: []
 
 ui:
-  # Default theme: system (auto), light, or dark
+  # Default theme: system (auto) or a bundled or local theme ID (see docs/THEMES.md)
   theme: system
   # Which page to show after login and when clicking the top-left "VDRAdmin-go" brand.
   # Allowed values: /, /timers, /now, /recordings, /channels, /playing, /search, /epgsearch, /configurations

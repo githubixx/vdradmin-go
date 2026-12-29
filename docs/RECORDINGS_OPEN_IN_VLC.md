@@ -1,29 +1,16 @@
 # Open archived recordings in VLC/mpv (Firefox + KDE)
 
-This project’s Archive Job UI can show a clickable output video link once encoding is finished.
+Once an [archive job](RECORDINGS.md#archive-recordings) finishes, open its
+output using **Copy URL** with either player, or set up **Open in VLC** on
+Firefox and KDE Plasma 6.x.
 
 For MP4 output, most browsers can play it inline.
 
 For MKV output, browsers often **can’t** play it inline and will typically **download** the file instead. That’s expected.
 
-This document explains how to reliably open the archived output in VLC on **Firefox + KDE (KDE Plasma 6.x)**.
-
-## What we discovered
-
-- **You can’t reliably force a browser to launch VLC from an HTTP link.** Modern browsers restrict “open local app” behavior.
-- **MP4 inline playback is usually fine**, assuming the codec is supported by the browser.
-- **MKV inline playback is not reliable** in browsers; download behavior is common.
-- The best UX is:
-  - provide a **direct HTTP URL** that VLC/mpv can open as a “network stream”, and
-  - optionally provide **custom protocol links** (`vlc:`) for users who register URL handlers.
-
-## What vdradmin-go provides
-
-- A server endpoint that serves the finished output file (supports Range requests via `http.ServeFile`).
-- The Archive Job page shows:
-  - an **action bar** below it:
-    - **Copy URL** (paste into VLC/mpv)
-    - **Open in VLC** (best-effort, requires URL handler registration)
+Inline playback depends on codec support. Browsers cannot reliably launch
+a local player from an HTTP link. Instead, the Archive Job page provides a
+direct network URL with HTTP Range support via `http.ServeFile`.
 
 ## Recommended usage (works without any KDE setup)
 
@@ -33,12 +20,11 @@ This document explains how to reliably open the archived output in VLC on **Fire
 
 This works for both MKV and MP4 output.
 
-## Optional: enable “Open in VLC/mpv” buttons (Firefox + KDE)
+## Optional: enable Open in VLC (Firefox + KDE)
 
-These buttons use custom protocols. You must register handlers for:
-
-- `x-scheme-handler/vlc`
-- `x-scheme-handler/mpv`
+The **Open in VLC** button uses the `vlc:` protocol. Register a handler
+for `x-scheme-handler/vlc` on the desktop running Firefox. There is no
+dedicated mpv button; use **Copy URL** for mpv.
 
 ### 1) Create handler script
 
@@ -64,7 +50,7 @@ Firefox/KDE can mangle nested URLs if you try `vlc://http://...`. The UI therefo
 
 - `vlc:<urlencoded-http-url>`
 
-The handler script decodes that back into a normal `http(s)://...` URL before launching VLC/mpv.
+The handler script decodes that back into a normal `http(s)://...` URL before launching VLC.
 
 ### 2) Create `.desktop` files
 
@@ -107,32 +93,20 @@ xdg-mime query default x-scheme-handler/vlc
 
 ### 4) Firefox prompt
 
-After this, clicking **Open in VLC/mpv** should cause Firefox to prompt to open an external application.
+After this, clicking **Open in VLC** should cause Firefox to prompt to open an external application.
 
 If you don’t see a prompt, restart Firefox once after `kbuildsycoca6`.
 
-## Notes
-
-- MKV still won’t reliably play *inline* in the browser, but opening the **stream URL** in VLC/mpv is reliable.
-- If the server requires auth/admin access, VLC/mpv may need access to the URL accordingly.
-
-### VLC keeps asking for credentials
+## VLC keeps asking for credentials
 
 If VLC prompts for Basic Auth credentials every time you open a new recording, it’s usually because:
 
 - Each archive job uses a different output URL (different job id), and VLC doesn’t reliably persist Basic Auth credentials per host/realm the way browsers do.
-- On `localhost`, some clients resolve to IPv6 (`::1`) rather than IPv4 (`127.0.0.1`). If you only allow `127.0.0.1/32` as a trusted local net, IPv6 loopback won’t match.
+- Players do not inherit the browser's authentication. A remote player
+  needs its own access to the archive URL.
 
-Fix options:
-
-- **Recommended:** run VLC on the same machine and open `http://localhost:...` URLs. vdradmin-go treats loopback (`127.0.0.1` and `::1`) as trusted, so VLC shouldn’t be prompted.
-- If you want to explicitly configure it, add both loopback ranges to `auth.local_nets`:
-
-```yaml
-auth:
-  local_nets:
-    - "127.0.0.1/32"
-    - "::1/128"
-```
-
-- For opening from another machine on your LAN without prompts, add your LAN CIDR to `auth.local_nets` (this bypasses auth for that network; treat it as a trusted network!).
+For playback on the server itself, use a direct loopback URL matching the
+listener. Both IPv4 (`127.0.0.1`) and IPv6 (`::1`) loopback are trusted
+without adding CIDRs. Do not trust an entire LAN just to suppress prompts:
+`auth.local_nets` grants [administrator access](SECURITY.md#web-access-and-password-storage),
+not just playback access.

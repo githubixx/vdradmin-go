@@ -2,10 +2,10 @@
 
 The **Watch TV** page (`/watch`) supports two modes:
 
-- **Default (snapshot) mode**: periodic JPEG snapshots via **SVDRP `GRAB`**
+- **[Default (snapshot) mode](#snapshot-prerequisites-svdrp-grab)**: periodic JPEG snapshots via **SVDRP `GRAB`** with configurable interval and size
 - **Optional (streaming) mode**: in-browser live playback via either:
-  - the built-in **HLS proxy** (recommended), or
-  - an externally configured stream URL template
+  - the [built-in HLS proxy](#hls-proxy-recommended) (recommended), or
+  - an [external stream URL template](#alternative-external-hls-stream-url)
 
 In both modes, the **remote control** uses **SVDRP `HITK`** and channel switching uses **SVDRP `CHAN`**.
 
@@ -22,7 +22,7 @@ At a high level:
   - `GET /watch/stream/{channel}/index.m3u8` serves the playlist
   - `GET /watch/stream/{channel}/{segment}` serves `.ts` segments
 
-The channel list shown on `/watch` is restricted to the channels configured in vdradmin-go (same filtering as elsewhere in the UI).
+The channel list shown on `/watch` is restricted to the wanted channels set in **Configurations** (same filtering as elsewhere in the UI).
 
 ## Snapshot prerequisites (SVDRP `GRAB`)
 
@@ -141,18 +141,25 @@ If your VDR is headless/recording-only and `GRAB` fails (for example `451 Grab i
 
 **vdradmin-go includes a built-in HLS transcoding proxy** that converts a streamdev MPEG-TS HTTP stream into browser-playable HLS.
 
+Provide a stream source such as `vdr-plugin-streamdev-server`. The backend
+URL below corresponds to `vdr.streamdev_backend_url` in `config.yaml`.
+
 **Setup:**
 
 1. Install ffmpeg on the vdradmin-go host: `pacman -S ffmpeg` (Arch) or `apt install ffmpeg` (Debian/Ubuntu)
 2. In vdradmin-go web UI, go to **Configurations** → **VDR** section
-3. Set **Streamdev backend URL (HLS proxy)** to: `http://127.0.0.1:3000/{channel}`
-4. Click **Save**
-5. Navigate to `/watch` — streams will automatically transcode to HLS
+3. Set **Streamdev backend URL (HLS proxy)** to `http://127.0.0.1:3000/{channel}`
+   if streamdev runs on the same host. For a remote VDR or a container,
+   use an address reachable from vdradmin-go instead of `127.0.0.1`.
+4. Click **Save** and **restart vdradmin-go**. The server initializes the
+   proxy at startup. Restart after enabling it or changing its backend URL.
+5. Open **Watch TV** and select a channel.
 
 **How it works:**
 
-- When `/watch` is in streaming mode, the UI calls `POST /watch/channel` for tuning.
-- When the browser requests `/watch/stream/{channel}/index.m3u8`, vdradmin-go starts (or reuses) a per-channel `ffmpeg` process.
+- When the viewer selects a channel, the UI calls `POST /watch/channel`.
+  After tuning, the built-in proxy starts or reuses the channel's `ffmpeg`
+  process. Playlist requests read an existing stream; they do not start one.
 - ffmpeg outputs a live HLS playlist (`index.m3u8`) and `.ts` segments under the OS temp directory (typically `/tmp/vdradmin-hls/{channel}/`).
 - vdradmin-go serves:
   - `/watch/stream/{channel}/index.m3u8`
@@ -170,7 +177,7 @@ If your VDR is headless/recording-only and `GRAB` fails (for example `451 Grab i
 **Requirements:**
 
 - `ffmpeg` installed on the vdradmin-go host
-- `vdr-plugin-streamdev-server` configured and running on VDR host
+- A reachable MPEG-TS source, typically `vdr-plugin-streamdev-server` on the VDR host
 
 **Notes:**
 
@@ -186,7 +193,9 @@ vdr:
   stream_url_template: "http://your-transcoder:8080/hls/{channel}.m3u8"
 ```
 
-Note: This does not implement transcoding; it only embeds the URL.
+This mode embeds the URL in an HTML5 `<video>` element without transcoding.
+Earlier examples also mentioned MJPEG, MP4 and WebM endpoints. These depend
+on player and browser support; use HLS for the hls.js playback path.
 
 Important:
 
@@ -199,7 +208,7 @@ Important:
 
 Examples from the streamdev documentation:
 
-- By channel number: `http://hostname:3000/3` or `http://hostname:3000/TS/3`
+- By channel number: `http://127.0.0.1:3000/1`, `http://hostname:3000/3` or `http://hostname:3000/TS/3`
 - By unique channel id: `http://hostname:3000/PES/S19.2E-0-12480-898`
 
 For vdradmin-go configuration fields that support `{channel}`, the placeholder is replaced with the **channel number** (1, 2, 3...).

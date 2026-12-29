@@ -1,5 +1,21 @@
 # Security
 
+## Web access and password storage
+
+The web interface uses HTTP Basic authentication. With authentication
+enabled, vdradmin-go grants administrator access without a prompt to
+loopback clients (`127.0.0.1` and `::1`) and addresses in `auth.local_nets`.
+An empty list disables only the additional network exceptions.
+
+Access is based on the connecting peer. If a reverse proxy connects over
+loopback or another trusted network, enforce access control at the proxy.
+Use TLS for remote access. See [installation settings](INSTALLATION.md#configuration)
+for listener and account defaults.
+
+`auth.admin_pass` and `auth.guest_pass` are plaintext passwords, not hashes.
+Replace example passwords before use. Restrict access to `config.yaml` and
+its backups to the service account and authorized administrators.
+
 ## Dependency Security
 
 Docker SDK dependencies are used only by the Docker-backed integration tests,
@@ -74,7 +90,8 @@ HLS proxy channel numbers and segment names are validated:
 
 - Directory separators (`/`, `\`) are blocked
 - Path traversal sequences (`..`) are blocked
-- Only simple alphanumeric identifiers are allowed
+- Channel and segment names must be nonempty. Segment filenames can include
+  punctuation, for example `segment-12.ts`.
 
 **Implementation**: See `GetPlaylist()`, `GetSegment()`, and `ensureStream()` in `internal/adapters/primary/http/hls_proxy.go`
 
@@ -82,7 +99,8 @@ HLS proxy channel numbers and segment names are validated:
 
 Archive paths are validated during preview and execution:
 
-- Target directories must be within configured archive base directories
+- Destination profiles supply base directories for generated paths. The
+  **None** option lets an administrator specify a target directory.
 - Video and info file paths must be within the target directory
 - Path cleaning is applied to all user-provided paths
 - Defensive validation checks for path traversal sequences in all operations
@@ -91,7 +109,7 @@ Archive paths are validated during preview and execution:
 
 ### Admin-Only Configuration
 
-The following configuration paths are considered safe because they can only be modified by administrators:
+Treat these paths as trusted settings and restrict who can change them:
 
 - `vdr.config_dir` - VDR configuration directory
 - `server.tls.cert_file` - TLS certificate file (can be anywhere)
@@ -99,15 +117,20 @@ The following configuration paths are considered safe because they can only be m
 - `archive.base_dir` - Archive output base directory
 - `archive.profiles[].base_dir` - Profile-specific archive directories
 
-These paths are not subject to runtime validation since they require admin privileges to modify and are part of the application's trusted configuration.
+Configuration validation requires absolute paths for a nonempty
+`archive.base_dir` and for each destination profile's `base_dir`. These
+checks do not replace filesystem permissions.
 
-### MCP HTTP Listener
+## MCP HTTP Listener
 
 `vdradmin-go-mcp --transport=http` is intentionally unauthenticated in the initial release. Its default listener is `127.0.0.1:8081` and must remain loopback-only unless a trusted reverse proxy or other access-control boundary protects it. Do not expose the `/mcp` endpoint directly to a LAN or the public internet.
 
-The MCP service exposes only read-only EPG search today. Future authentication will be implemented as HTTP middleware so it applies consistently before MCP tool execution.
+The [MCP tools](MCP.md) allow read-only access to EPG searches, current
+programmes, schedules, recording searches and timer lists. The web
+interface's credentials do not protect this separate service. Future
+authentication is intended to run in HTTP middleware before tool execution.
 
-### Testing
+## Testing
 
 Comprehensive tests ensure path validation works correctly:
 
@@ -121,7 +144,7 @@ go test ./internal/adapters/primary/http -run TestValidateRecordingDir
 go test ./internal/application/archive -run TestValidatePath
 ```
 
-### Security Best Practices
+## Security Best Practices
 
 1. **Never disable path validation** - The validation logic should not be bypassed
 2. **Always use absolute paths** for base directories in configuration
@@ -129,6 +152,6 @@ go test ./internal/application/archive -run TestValidatePath
 4. **Access control** - Ensure proper authentication/authorization for admin functions
 5. **Least privilege** - Run the application with minimal required permissions
 
-### Reporting Security Issues
+## Reporting Security Issues
 
 If you discover a security vulnerability, please report it privately to the maintainers rather than opening a public issue.
